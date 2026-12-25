@@ -75,7 +75,7 @@ func (s *StoreTestSuite) TestCreate_Success() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		sess.FlowExecutionID, sess.HandleID,
+		sess.FlowExecutionID, sess.OriginSessionID, sess.HandleID,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
@@ -95,7 +95,7 @@ func (s *StoreTestSuite) TestCreate_DBError() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		sess.FlowExecutionID, sess.HandleID,
+		sess.FlowExecutionID, sess.OriginSessionID, sess.HandleID,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
@@ -114,7 +114,7 @@ func (s *StoreTestSuite) TestCreate_ReportsAnInsertThatChangedNothing() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		sess.FlowExecutionID, sess.HandleID,
+		sess.FlowExecutionID, sess.OriginSessionID, sess.HandleID,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
@@ -134,6 +134,7 @@ func (s *StoreTestSuite) TestGetByHandle_Hit() {
 		"flow_id":             "flow-1",
 		"flow_version":        int64(2),
 		"flow_execution_id":   "exec-1",
+		"origin_session_id":   nil,
 		"handle_id":           "handle-abc",
 		"handle_issued_at":    base,
 		"handle_expires_at":   base.Add(time.Hour),
@@ -253,7 +254,7 @@ func (s *StoreTestSuite) TestGetByID_Hit() {
 	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
 	row := map[string]interface{}{
 		"session_id": "sess-1", "type": "DIRECT", "subject_id": "user-1", "flow_id": "flow-1",
-		"flow_version": int64(2), "flow_execution_id": nil, "handle_id": nil,
+		"flow_version": int64(2), "flow_execution_id": nil, "origin_session_id": nil, "handle_id": nil,
 		"authenticated_at": base, "created_at": base, "last_active_at": base,
 		"idle_expires_at": base.Add(2 * time.Hour), "absolute_expires_at": base.Add(8 * time.Hour),
 		"state": "ACTIVE", "version": int64(1),
@@ -298,7 +299,7 @@ func (s *StoreTestSuite) TestListBySubject() {
 	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
 	row := map[string]interface{}{
 		"session_id": "sess-1", "subject_id": "user-1", "flow_id": "flow-1",
-		"flow_version": int64(2), "flow_execution_id": "exec-1", "handle_id": "handle-abc",
+		"flow_version": int64(2), "flow_execution_id": "exec-1", "origin_session_id": nil, "handle_id": "handle-abc",
 		"authenticated_at": base, "created_at": base, "last_active_at": base,
 		"idle_expires_at": nil, "absolute_expires_at": base.Add(8 * time.Hour),
 		"state": "ACTIVE", "version": int64(1),
