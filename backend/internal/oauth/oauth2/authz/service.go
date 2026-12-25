@@ -61,6 +61,28 @@ type AuthorizeServiceInterface interface {
 		*AuthorizationCode, *AuthorizationError)
 }
 
+// applyOfflineAccessPolicy keeps offline_access only when this client is explicitly allowed, the
+// response returns an authorization code, and the request can show an interactive consent prompt.
+// prompt=none cannot grant offline access; when consent was not requested, the service adds prompt=consent.
+func applyOfflineAccessPolicy(scopes []string, app *providers.OAuthClient, responseType, prompt string) ([]string, string) {
+	if !slices.Contains(scopes, oauth2const.ScopeOfflineAccess) {
+		return scopes, prompt
+	}
+	codeResponse := slices.Contains(strings.Fields(responseType), "code")
+	promptValues := strings.Fields(prompt)
+	if app == nil || !app.AllowOfflineAccess || !app.IsAllowedGrantType(providers.GrantTypeAuthorizationCode) ||
+		!codeResponse || slices.Contains(promptValues, oauth2const.PromptNone) {
+		return slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool {
+			return scope == oauth2const.ScopeOfflineAccess
+		}), prompt
+	}
+	if !slices.Contains(promptValues, oauth2const.PromptConsent) {
+		promptValues = append(promptValues, oauth2const.PromptConsent)
+		prompt = strings.Join(promptValues, " ")
+	}
+	return scopes, prompt
+}
+
 // authorizeService implements the AuthorizeService for managing OAuth2 authorization flows.
 type authorizeService struct {
 	cfg             oauthconfig.Config
@@ -553,6 +575,7 @@ func (as *authorizeService) handleStandardAuthorizationRequest(
 	}
 
 	oidcScopes, nonOidcScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(scope, app.ScopeClaims)
+	oidcScopes, prompt = applyOfflineAccessPolicy(oidcScopes, app, responseType, prompt)
 
 	// The single target resource server, downscoping, and audience binding are resolved in
 	// initiateFlowAndStoreRequest, the path shared by both standard and PAR-based requests.
