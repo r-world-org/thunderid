@@ -230,6 +230,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 	}
 
 	sessionID := authCode.SessionID
+	tokenFamilyID := authCode.TokenFamilyID
 	var sessionDeadline time.Time
 	offlineRequested := grantType == providers.GrantTypeAuthorizationCode &&
 		slices.Contains(authorizedScopes, constants.ScopeOfflineAccess)
@@ -259,9 +260,14 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		if idErr != nil {
 			return nil, tokenBuildErrorResponse(ctx, logger, idErr, "Failed to create offline session")
 		}
+		offlineTokenFamilyID, familyErr := sysutils.GenerateUUIDv7()
+		if familyErr != nil {
+			return nil, tokenBuildErrorResponse(ctx, logger, familyErr, "Failed to create offline token family")
+		}
+		tokenFamilyID = offlineTokenFamilyID
 		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
 			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
-			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: authCode.TokenFamilyID,
+			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: tokenFamilyID,
 		}); createErr != nil {
 			return nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
 		}
@@ -299,7 +305,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		ClaimsLocales:        authCode.ClaimsLocales,
 		ValidityPeriod:       userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:              dpop.GetJkt(ctx),
-		TokenFamilyID:        authCode.TokenFamilyID,
+		TokenFamilyID:        tokenFamilyID,
 		SubjectEntityID:      authCode.SubjectID,
 		SubjectCategory:      authCode.SubjectCategory,
 		AuthorizationDetails: authorizationDetails,
