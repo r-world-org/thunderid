@@ -245,7 +245,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		}
 	}
 	if offlineRequested {
-		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" || h.ssoSession == nil {
+		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" || authCode.ConsentID == "" || h.ssoSession == nil {
 			return nil, &model.ErrorResponse{
 				Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline access is not available for this authorization",
 			}
