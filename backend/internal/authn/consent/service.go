@@ -18,6 +18,7 @@ import (
 
 	authzdetail "github.com/thunder-id/thunderid/internal/authzdetail/common"
 	"github.com/thunder-id/thunderid/internal/consent"
+	flowcommon "github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
@@ -93,6 +94,11 @@ func (s *consentEnforcerService) ResolveConsent(ctx context.Context, ouID, appID
 		return nil, svcErr
 	}
 	authorizedPermissions := permissionContext.Permissions
+	if slices.Contains(runtimeMetadata[flowcommon.ProviderMetadataOfflineAccessRequested], "true") {
+		// offline_access is a consentable OIDC grant, not a resource-server permission. It shares the
+		// existing permissions purpose and consent-record lifecycle without inventing a second store.
+		authorizedPermissions = append(slices.Clone(authorizedPermissions), "offline_access")
+	}
 	resourceServerID := permissionContext.ResourceServerID
 
 	// Permissions purpose is dynamically built using runtime data
