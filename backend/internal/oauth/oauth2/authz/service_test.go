@@ -75,11 +75,11 @@ func TestApplyOfflineAccessPolicy(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			inputScopes := tc.inputScopes
-		if inputScopes == nil {
-			inputScopes = []string{"openid", oauth2const.ScopeOfflineAccess}
-		}
-		gotScopes, gotPrompt := applyOfflineAccessPolicy(inputScopes, tc.app, tc.response, tc.prompt)
+				inputScopes := tc.inputScopes
+			if inputScopes == nil {
+				inputScopes = []string{"openid", oauth2const.ScopeOfflineAccess}
+			}
+			gotScopes, gotPrompt := applyOfflineAccessPolicy(inputScopes, tc.app, tc.response, tc.prompt)
 			assert.Equal(t, tc.wantScopes, gotScopes)
 			assert.Equal(t, tc.wantPrompt, gotPrompt)
 		})
