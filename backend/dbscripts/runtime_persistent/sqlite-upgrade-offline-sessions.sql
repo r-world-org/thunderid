@@ -54,6 +54,7 @@ CREATE UNIQUE INDEX idx_session_handle_id ON "SESSION" (HANDLE_ID, DEPLOYMENT_ID
 CREATE UNIQUE INDEX idx_session_flow_execution ON "SESSION" (FLOW_EXECUTION_ID, DEPLOYMENT_ID);
 CREATE INDEX idx_session_absolute_expires_at ON "SESSION" (ABSOLUTE_EXPIRES_AT);
 CREATE INDEX idx_session_subject ON "SESSION" (DEPLOYMENT_ID, SUBJECT_ID);
+CREATE INDEX idx_session_consent_id ON "SESSION" (json_extract(PROPERTIES, '$.consentId')) WHERE TYPE = 'OFFLINE';
 
 COMMIT;
 PRAGMA foreign_keys = ON;
