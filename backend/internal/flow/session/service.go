@@ -796,9 +796,13 @@ func (s *service) RecordActivity(ctx context.Context, sessionID string) error {
 	if endedByExpiry(*sess, timeouts, now) {
 		return nil
 	}
+	idleExpiresAt := now.Add(idleTimeout)
+	if !sess.AbsoluteExpiresAt.IsZero() && idleExpiresAt.After(sess.AbsoluteExpiresAt) {
+		idleExpiresAt = sess.AbsoluteExpiresAt
+	}
 	if err := s.store.SlideIdleDeadline(ctx, sessionID, idleSlide{
 		now:             now,
-		idleExpiresAt:   now.Add(idleTimeout),
+		idleExpiresAt:   idleExpiresAt,
 		refreshedBefore: now.Add(-timeouts.ActivityRefresh),
 		activeAfter:     now.Add(-idleTimeout),
 		createdAfter:    now.Add(-absoluteTimeout),
