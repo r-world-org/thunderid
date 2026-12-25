@@ -30,6 +30,9 @@ func newEnforcer(cache *revokedCache) *enforcer {
 
 // EnsureNotRevoked returns errTokenRevoked when the identity matches a cached deny-list entry.
 func (e *enforcer) EnsureNotRevoked(_ context.Context, identity security.RevocationIdentity) error {
+	if !e.cache.isReady() {
+		return errCacheUnavailable
+	}
 	if identity.JTI != "" && e.cache.isTokenRevoked(identity.JTI) {
 		return errTokenRevoked
 	}
