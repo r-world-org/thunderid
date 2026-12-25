@@ -71,6 +71,22 @@ func TestEnforcer_ConsentBoundary(t *testing.T) {
 	}), "a grant explicitly re-consented after the cutoff may proceed")
 }
 
+func TestEnforcer_DeletedConsentIsTerminal(t *testing.T) {
+	deletedAt := time.Now().Add(-time.Minute)
+	cache := newRevokedCache()
+	cache.replace(revokedSnapshot{
+		Consents: []revokedEntry{{
+			Value: "deleted-consent", ExpiryTime: time.Now().Add(24 * time.Hour),
+			RevokedAt: deletedAt, Boundary: false,
+		}},
+	})
+	e := newEnforcer(cache)
+
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{
+		ConsentID: "deleted-consent", EstablishedAt: deletedAt.Add(time.Second),
+	}), errTokenRevoked, "a deleted consent can never authorize a later token")
+}
+
 func TestEnforcer_AppKeyBoundary(t *testing.T) {
 	rotatedAt := time.Now().Add(-time.Minute)
 	cache := newRevokedCache()
