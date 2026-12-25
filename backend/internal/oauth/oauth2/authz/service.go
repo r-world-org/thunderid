@@ -801,6 +801,10 @@ func (as *authorizeService) startAuthorizationFlow(
 	if effectiveAcrValues != "" {
 		runtimeData[flowcm.RuntimeKeyRequestedAuthClasses] = effectiveAcrValues
 	}
+	if slices.Contains(oauthParams.StandardScopes, oauth2const.ScopeOfflineAccess) {
+		runtimeData[flowcm.RuntimeKeyOfflineAccessRequested] = runtimeDataTrue
+		runtimeData[flowcm.ProviderMetadataOfflineAccessRequested] = runtimeDataTrue
+	}
 	if slices.Contains(strings.Fields(oauthParams.Prompt), oauth2const.PromptConsent) {
 		runtimeData[flowcm.RuntimeKeyForceConsentReprompt] = runtimeDataTrue
 	}
