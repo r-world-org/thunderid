@@ -6,9 +6,11 @@ package token
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -40,9 +42,9 @@ var offlineAccessAuthFlow = testutils.Flow{
 	Nodes: []map[string]interface{}{
 		{"id": "start", "type": "START", "onSuccess": "sso_check"},
 		{"id": "sso_check", "type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{"name": "SSOCheckExecutor"},
+			"executor":   map[string]interface{}{"name": "SSOCheckExecutor"},
 			"properties": map[string]interface{}{"checkpointRef": "session_main"},
-			"onSuccess": "session_main", "onFailure": "prompt_credentials"},
+			"onSuccess":  "session_main", "onFailure": "prompt_credentials"},
 		{"id": "prompt_credentials", "type": "PROMPT", "prompts": []map[string]interface{}{
 			{"inputs": []map[string]interface{}{
 				{"ref": "input_001", "identifier": "username", "type": "TEXT_INPUT", "required": true},
@@ -57,7 +59,7 @@ var offlineAccessAuthFlow = testutils.Flow{
 			},
 		}, "onSuccess": "session_main", "onIncomplete": "prompt_credentials"},
 		{"id": "session_main", "type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{"name": "SessionExecutor"},
+			"executor":  map[string]interface{}{"name": "SessionExecutor"},
 			"onSuccess": "authorization_check"},
 		{"id": "authorization_check", "type": "TASK_EXECUTION",
 			"executor": map[string]interface{}{"name": "AuthorizationExecutor"}, "onSuccess": "consent_check"},
@@ -327,6 +329,98 @@ func (ts *OfflineAccessPKCETestSuite) refresh(refreshToken string) (int, map[str
 	var decoded map[string]interface{}
 	ts.Require().NoError(json.Unmarshal(body, &decoded), string(body))
 	return resp.StatusCode, decoded
+}
+
+type concurrentRefreshResult struct {
+	status int
+	body   map[string]interface{}
+	err    error
+}
+
+func (ts *OfflineAccessPKCETestSuite) refreshConcurrently(refreshToken string) []concurrentRefreshResult {
+	start := make(chan struct{})
+	results := make(chan concurrentRefreshResult, 2)
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			<-start
+			form := url.Values{}
+			form.Set("grant_type", "refresh_token")
+			form.Set("refresh_token", refreshToken)
+			form.Set("client_id", offlineAccessClientID)
+			req, err := http.NewRequest(http.MethodPost, testutils.TestServerURL+"/oauth2/token", bytes.NewBufferString(form.Encode()))
+			if err != nil {
+				results <- concurrentRefreshResult{err: err}
+				return
+			}
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			resp, err := ts.client.Do(req)
+			if err != nil {
+				results <- concurrentRefreshResult{err: err}
+				return
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				results <- concurrentRefreshResult{status: resp.StatusCode, err: err}
+				return
+			}
+			var decoded map[string]interface{}
+			if err := json.Unmarshal(body, &decoded); err != nil {
+				results <- concurrentRefreshResult{status: resp.StatusCode, err: fmt.Errorf("decode refresh response: %w: %s", err, string(body))}
+				return
+			}
+			results <- concurrentRefreshResult{status: resp.StatusCode, body: decoded}
+		}()
+	}
+	close(start)
+	workers.Wait()
+	close(results)
+	out := make([]concurrentRefreshResult, 0, 2)
+	for result := range results {
+		out = append(out, result)
+	}
+	return out
+}
+
+func (ts *OfflineAccessPKCETestSuite) TestConcurrentRefreshRotationConsumesTokenOnceAndRevokesFamily() {
+	initial := ts.authorizeWithPKCE(true)
+	results := ts.refreshConcurrently(initial.RefreshToken)
+	ts.Require().Len(results, 2)
+
+	successes := make([]map[string]interface{}, 0, 1)
+	invalidGrants := 0
+	for _, result := range results {
+		ts.Require().NoError(result.err)
+		switch result.status {
+		case http.StatusOK:
+			successes = append(successes, result.body)
+		case http.StatusBadRequest:
+			ts.Equal("invalid_grant", result.body["error"], "losing concurrent refresh must be rejected as a replay")
+			invalidGrants++
+		default:
+			ts.Failf("unexpected concurrent refresh response", "status=%d body=%v", result.status, result.body)
+		}
+	}
+	ts.Require().LessOrEqual(len(successes), 1,
+		"concurrent redemption must never issue two successful refresh responses")
+	ts.Require().GreaterOrEqual(invalidGrants, 1,
+		"at least one competing request must be rejected as a replay")
+
+	// The replay revokes the whole token family. Depending on scheduling, the losing request may
+	// revoke the family before the winner's response is committed, so zero successful responses is
+	// also a safe outcome. In either case, no token from the raced family may remain usable.
+	probeToken := initial.RefreshToken
+	if len(successes) == 1 {
+		rotatedRefresh, ok := successes[0]["refresh_token"].(string)
+		ts.Require().True(ok && rotatedRefresh != "", "the winning response must contain its rotated refresh token")
+		probeToken = rotatedRefresh
+	}
+	status, familyReplay := ts.refresh(probeToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "%v", familyReplay)
+	ts.Equal("invalid_grant", familyReplay["error"])
 }
 
 func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRotatesAndRevokesRefreshFamily() {
