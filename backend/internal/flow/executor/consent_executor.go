@@ -459,6 +459,15 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 		return nil, errors.New("failed to record consent")
 	}
 
+	// A one-time consent is deliberately not a durable authorization for background access.
+	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessRequested) == "true" && consentRecord.Properties.OneTime {
+		logger.Debug(ctx.Context, "Offline access cannot be granted from a one-time consent decision")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrConsentDenied
+		return execResp, nil
+	}
+
 	// Fail the flow when the node opts into strict denial handling and the user did not approve
 	// the prompt. This is verified with the IsApproved flag on the consent decisions struct.
 	if failOnDeny && !decisions.Approved {
