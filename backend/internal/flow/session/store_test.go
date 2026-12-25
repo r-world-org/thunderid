@@ -318,6 +318,18 @@ func (s *StoreTestSuite) TestGetByID_QueryError() {
 	s.Nil(got)
 }
 
+func (s *StoreTestSuite) TestListByConsentID_ScopesToDeployment() {
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryListSessionsByConsentID,
+		"consent-1", testDeploymentID).Return([]map[string]interface{}{}, nil)
+
+	got, err := s.store.ListByConsentID(context.Background(), "consent-1")
+
+	s.NoError(err)
+	s.Empty(got)
+	s.mockDBClient.AssertExpectations(s.T())
+}
+
 func (s *StoreTestSuite) TestListBySubject() {
 	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
 	row := map[string]interface{}{
