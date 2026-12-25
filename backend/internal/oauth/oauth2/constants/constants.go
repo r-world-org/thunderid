@@ -251,6 +251,10 @@ var StandardOIDCScopes = map[string]model.OIDCScope{
 		Description: "Requests access to user's assigned roles",
 		Claims:      []string{"roles"},
 	},
+	ScopeOfflineAccess: {
+		Name:        ScopeOfflineAccess,
+		Description: "Requests access to the user while they are not signed in",
+	},
 	ScopeDeviceSSO: {
 		Name:        ScopeDeviceSSO,
 		Description: "Requests the device secret, which signs the user in to other applications without a redirect",
@@ -400,6 +404,8 @@ const (
 // Standard OIDC scope names.
 const (
 	ScopeOpenID = "openid"
+	// ScopeOfflineAccess requests a separately consented grant that can outlive the interactive session.
+	ScopeOfflineAccess = "offline_access"
 	// ScopeDeviceSSO asks for the device secret, the SSO session the grant was issued from, in the code
 	// exchange or device code token response (OpenID Connect Native SSO for Mobile Apps).
 	ScopeDeviceSSO = "device_sso"
