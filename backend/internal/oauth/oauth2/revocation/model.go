@@ -59,6 +59,8 @@ const (
 	RevocationReasonOrganizationUnitChanged = sharedrevocation.ReasonOrganizationUnitChanged
 	// RevocationReasonConsentRevoked revokes artifacts established before consent was revoked.
 	RevocationReasonConsentRevoked = sharedrevocation.ReasonConsentRevoked
+	// RevocationReasonConsentDeleted permanently revokes grants tied to a deleted consent record.
+	RevocationReasonConsentDeleted = sharedrevocation.ReasonConsentDeleted
 	// RevocationReasonUserDeleted permanently revokes artifacts belonging to a deleted user.
 	RevocationReasonUserDeleted = sharedrevocation.ReasonUserDeleted
 	// RevocationReasonIdentitySuspended revokes what a suspended identity held before the hold.
