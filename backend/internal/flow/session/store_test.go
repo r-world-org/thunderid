@@ -273,6 +273,29 @@ func (s *StoreTestSuite) TestGetByID_Hit() {
 	s.Equal(base.Add(8*time.Hour), got.AbsoluteExpiresAt)
 }
 
+func (s *StoreTestSuite) TestGetByID_OfflineSessionIncludesOrigin() {
+	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
+	row := map[string]interface{}{
+		"session_id": "offline-1", "type": "OFFLINE", "subject_id": "user-1", "flow_id": "flow-1",
+		"flow_version": int64(2), "flow_execution_id": nil, "origin_session_id": "interactive-1", "handle_id": nil,
+		"authenticated_at": base, "created_at": base, "last_active_at": base,
+		"idle_expires_at": base.Add(24 * time.Hour), "absolute_expires_at": base.Add(90 * 24 * time.Hour),
+		"state": "ACTIVE", "version": int64(1),
+	}
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryGetSessionByID,
+		"offline-1", testDeploymentID).Return([]map[string]interface{}{row}, nil)
+
+	got, err := s.store.GetByID(context.Background(), "offline-1")
+
+	s.NoError(err)
+	s.Require().NotNil(got)
+	s.Equal(TypeOffline, got.Type)
+	s.Equal("interactive-1", got.OriginSessionID)
+	s.Empty(got.FlowExecutionID)
+	s.Empty(got.HandleID)
+}
+
 func (s *StoreTestSuite) TestGetByID_Miss() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("QueryContext", context.Background(), queryGetSessionByID,
