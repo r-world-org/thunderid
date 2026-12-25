@@ -15,6 +15,24 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/security"
 )
 
+func TestEnforcer_FailsClosedBeforeInitialSnapshot(t *testing.T) {
+	e := newEnforcer(newRevokedCache())
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{}), errCacheUnavailable)
+}
+
+func TestEnforcer_FailsClosedWhenLastSnapshotExceedsSyncInterval(t *testing.T) {
+	cache := newRevokedCache()
+	cache.maxAge = 10 * time.Millisecond
+	cache.replace(revokedSnapshot{})
+	e := newEnforcer(cache)
+	identity := security.RevocationIdentity{JTI: "not-in-snapshot"}
+
+	assert.NoError(t, e.EnsureNotRevoked(context.Background(), identity))
+	time.Sleep(20 * time.Millisecond)
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), identity), errCacheUnavailable,
+		"a last-known-good snapshot must not authorize tokens indefinitely after source refreshes stop")
+}
+
 func TestEnforcer_EnsureNotRevoked(t *testing.T) {
 	cache := newRevokedCache()
 	cache.replace(revokedSnapshot{
