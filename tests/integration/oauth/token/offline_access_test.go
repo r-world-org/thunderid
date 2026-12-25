@@ -239,7 +239,11 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenRespon
 	params.Set("prompt", "consent")
 	req, err := http.NewRequest(http.MethodGet, testutils.TestServerURL+"/oauth2/authorize?"+params.Encode(), nil)
 	ts.Require().NoError(err)
-	resp, err := ts.client.Do(req)
+	authorizeClient := *ts.client
+	authorizeClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := authorizeClient.Do(req)
 	ts.Require().NoError(err)
 	defer resp.Body.Close()
 	ts.Require().Equal(http.StatusFound, resp.StatusCode)
