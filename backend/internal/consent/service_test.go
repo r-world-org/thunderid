@@ -311,6 +311,35 @@ func (s *ConsentServiceTestSuite) TestUpdateConsent_OneTimeConsentWithdrawsDurab
 	s.True(terminated)
 }
 
+func (s *ConsentServiceTestSuite) TestUpdateConsent_ValidityChangeRevokesExistingOfflineGrant() {
+	existing := &Consent{
+		ID: "c1", GroupID: "app1", Status: ConsentStatusActive, ValidityTime: 3600,
+		Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+			{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+		}}},
+	}
+	terminated := false
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(_ context.Context, id string) error {
+		s.Equal("c1", id)
+		terminated = true
+		return nil
+	})
+	s.mockStore.On("GetConsent", mock.Anything, "c1").Return(existing, nil).Twice()
+	s.mockStore.On("UpdateConsent", mock.Anything, mock.AnythingOfType("*consent.Consent")).
+		Run(func(mock.Arguments) { s.True(terminated) }).Return(nil)
+
+	req := s.validCreateRequest()
+	req.ValidityTime = 7200
+	req.Purposes = []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+		{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+	}}}
+	updated, svcErr := s.service.UpdateConsent(context.Background(), "c1", req)
+
+	s.Nil(svcErr)
+	s.NotNil(updated)
+	s.True(terminated)
+}
+
 func (s *ConsentServiceTestSuite) TestUpdateConsent_RevocationFailureKeepsConsentUnchanged() {
 	existing := &Consent{
 		ID: "c1", GroupID: "app1", Status: ConsentStatusActive,
