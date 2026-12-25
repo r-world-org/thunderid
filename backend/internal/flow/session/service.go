@@ -197,6 +197,7 @@ type CreateOfflineInput struct {
 	SubjectCategory providers.EntityCategory
 	AppID           string
 	TokenFamilyID   string
+	ConsentID       string
 	ClientInfo      ClientInfo
 }
 
@@ -500,6 +501,7 @@ func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) erro
 		created = s.newSession(ctx, TypeOffline, in.SessionID, in.SubjectID, origin.FlowID,
 			origin.FlowVersion, in.ClientInfo, now)
 		created.OriginSessionID = origin.SessionID
+		created.Properties.ConsentID = in.ConsentID
 		created.IdleExpiresAt = now.Add(timeouts.OfflineIdle)
 		created.AbsoluteExpiresAt = now.Add(timeouts.OfflineAbsolute)
 
