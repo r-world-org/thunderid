@@ -32,6 +32,8 @@ const (
 	TypeSSO Type = "SSO"
 	// TypeDirect is the session of one login through a flow without a Session node.
 	TypeDirect Type = "DIRECT"
+	// TypeOffline is a non-reusable session that keeps refresh-token grants alive beyond an interactive session.
+	TypeOffline Type = "OFFLINE"
 )
 
 // TerminationReason names the path that ended a session, or that removed a participant from one.
@@ -130,6 +132,9 @@ type Session struct {
 	// single session instead of minting duplicates. It is set once at establishment and never changes
 	// on reuse by later executions.
 	FlowExecutionID string
+	// OriginSessionID identifies the interactive session whose authentication established this offline session.
+	// It is provenance only and never makes the origin session reusable or extends its lifetime.
+	OriginSessionID string
 
 	// HandleID is the opaque handle that references this session (the cookie value). It has no
 	// expiry of its own; session lifetime is governed by the idle and absolute deadlines.
