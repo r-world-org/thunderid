@@ -26,6 +26,10 @@ func (f offlineSessionTerminatorFunc) TerminateByConsentID(ctx context.Context, 
 	return f(ctx, consentID)
 }
 
+func (f offlineSessionTerminatorFunc) TerminateByConsentIDPermanently(ctx context.Context, consentID string) error {
+	return f(ctx, consentID)
+}
+
 type ConsentServiceTestSuite struct {
 	suite.Suite
 	mockStore          *consentStoreInterfaceMock
@@ -536,6 +540,11 @@ func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_DeletesTheConsen
 		resourcedependency.ResourceTypeAgent,
 	} {
 		s.Run(resourceType, func() {
+			filter := ConsentFilter{GroupID: resourceType + "-1"}
+			if resourceType == resourcedependency.ResourceTypeUser {
+				filter = ConsentFilter{UserID: resourceType + "-1"}
+			}
+			s.mockStore.EXPECT().SearchConsents(mock.Anything, filter).Return([]*Consent{}, nil).Once()
 			s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, resourceType+"-1").Return(int64(2), nil).Once()
 
 			deleted, err := s.service.CascadeDeleteDependencies(context.Background(), resourceType, resourceType+"-1")
@@ -544,6 +553,52 @@ func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_DeletesTheConsen
 			s.Equal(2, deleted)
 		})
 	}
+}
+
+func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_RevokesOfflineGrantsBeforeDeletingConsent() {
+	revoked := false
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(_ context.Context, consentID string) error {
+		s.Equal("consent-1", consentID)
+		revoked = true
+		return nil
+	})
+	s.mockStore.EXPECT().SearchConsents(mock.Anything, ConsentFilter{GroupID: "app-1"}).
+		Return([]*Consent{{
+			ID: "consent-1",
+			Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app-1"), Elements: []ConsentElementApproval{
+				{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+			}}},
+		}}, nil).Once()
+	s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, "app-1").
+		Run(func(mock.Arguments) { s.True(revoked, "offline grants must be revoked before deleting the consent") }).
+		Return(int64(1), nil).Once()
+
+	deleted, err := s.service.CascadeDeleteDependencies(context.Background(),
+		resourcedependency.ResourceTypeApplication, "app-1")
+
+	s.NoError(err)
+	s.Equal(1, deleted)
+	s.True(revoked)
+}
+
+func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_RevocationFailureKeepsConsent() {
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(context.Context, string) error {
+		return errors.New("revocation unavailable")
+	})
+	s.mockStore.EXPECT().SearchConsents(mock.Anything, ConsentFilter{UserID: "user-1"}).
+		Return([]*Consent{{
+			ID: "consent-1",
+			Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app-1"), Elements: []ConsentElementApproval{
+				{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+			}}},
+		}}, nil).Once()
+
+	deleted, err := s.service.CascadeDeleteDependencies(context.Background(),
+		resourcedependency.ResourceTypeUser, "user-1")
+
+	s.Error(err)
+	s.Zero(deleted)
+	s.mockStore.AssertNotCalled(s.T(), "DeleteConsentsByEntity", mock.Anything, mock.Anything)
 }
 
 func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_IgnoresOtherResourceTypes() {
@@ -564,6 +619,8 @@ func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_IgnoresOtherReso
 
 func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_StoreError() {
 	storeErr := errors.New("boom")
+	s.mockStore.EXPECT().SearchConsents(mock.Anything, ConsentFilter{UserID: "user1"}).
+		Return([]*Consent{}, nil).Once()
 	s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, "user1").Return(int64(0), storeErr).Once()
 
 	deleted, err := s.service.CascadeDeleteDependencies(
@@ -582,6 +639,8 @@ func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_CommitError() {
 			return commitErr
 		}).Once()
 	s.service.transactioner = tx
+	s.mockStore.EXPECT().SearchConsents(mock.Anything, ConsentFilter{UserID: "user1"}).
+		Return([]*Consent{}, nil).Once()
 	s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, "user1").Return(int64(1), nil).Once()
 
 	deleted, err := s.service.CascadeDeleteDependencies(
