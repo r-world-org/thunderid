@@ -70,6 +70,8 @@ type AccessTokenBuildContext struct {
 	// TokenFamilyID, when set, is stamped as the `tfid` claim so the token can be revoked as part of
 	// its authorization grant's family. It is constant across refresh rotation.
 	TokenFamilyID string
+	// ConsentID binds this grant to the consent record that authorized offline access.
+	ConsentID string
 	// SubjectEntityID is the resource ID of the entity Subject refers to, and SubjectCategory its
 	// entity category. Grant handlers set them when an upstream layer already knows the answer (the
 	// flow assertion for authorization_code), which spares the builder an entity read. Left empty the
@@ -106,6 +108,8 @@ type RefreshTokenBuildContext struct {
 	// SessionID, when set, is stamped as the `sid` claim on the refresh token and copied unchanged
 	// across rotation.
 	SessionID string
+	// ConsentID is copied across refresh rotation so consent withdrawal revokes the whole grant.
+	ConsentID string
 	// OUID, when set, is the organization unit the grant was issued in, stamped on the refresh token and
 	// copied unchanged across rotation.
 	OUID string
@@ -229,6 +233,8 @@ type RefreshTokenClaims struct {
 	// SessionID is the sid carried on the refresh token, copied onto the tokens minted during rotation.
 	// Empty when the grant had no session or the token predates sid issuance.
 	SessionID string
+	// ConsentID identifies the consent record that authorized this offline grant.
+	ConsentID string
 	// OUID is the organization unit the grant was issued in, which scopes re-authorization on refresh.
 	// Empty when none was known at issuance.
 	OUID string
