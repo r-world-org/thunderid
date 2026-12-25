@@ -845,6 +845,21 @@ type sessionCriteriaRevoker struct {
 }
 
 // RevokeTokenFamily revokes the given token family with the session-logout reason.
+func (a sessionCriteriaRevoker) RevokeConsentID(ctx context.Context, consentID string) error {
+	if consentID == "" {
+		return nil
+	}
+	svcErr := a.revoker.RevokeCriteriaBatch(ctx, []revocation.CriteriaRevocation{{
+		Criterion: revocation.Criterion{Type: revocation.CriterionTypeConsent, Value: consentID},
+		Mode:      revocation.RevocationModeAll,
+		Reason:    revocation.RevocationReasonConsentWithdrawal,
+	}})
+	if svcErr != nil {
+		return fmt.Errorf("failed to persist consent-withdrawal revocation: %v", svcErr)
+	}
+	return nil
+}
+
 func (a sessionCriteriaRevoker) RevokeTokenFamily(ctx context.Context, tokenFamilyID string) error {
 	return a.revoker.RevokeTokenFamily(ctx, tokenFamilyID, revocation.RevocationReasonSessionLogout)
 }
