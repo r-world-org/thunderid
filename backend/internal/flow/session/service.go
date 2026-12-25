@@ -471,8 +471,8 @@ func (s *service) CreateDirect(ctx context.Context, in CreateDirectInput) error 
 // this grant, or waits until the offline session and its revocable participant have been persisted.
 func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) error {
 	if in.SessionID == "" || in.OriginSessionID == "" || in.SubjectID == "" || in.AppID == "" ||
-		in.TokenFamilyID == "" {
-		return fmt.Errorf("offline session requires session, origin, subject, application and token-family ids")
+		in.TokenFamilyID == "" || in.ConsentID == "" {
+		return fmt.Errorf("offline session requires session, origin, subject, application, token-family and consent ids")
 	}
 
 	participantOU, err := s.participantOU(ctx, in.SubjectID, participantOUID(ctx))
