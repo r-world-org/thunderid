@@ -360,6 +360,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 			Nonce:           authCode.Nonce,
 			CompletedACR:    authCode.CompletedACR,
 			SessionID:       sessionID,
+			ConsentID:       authCode.ConsentID,
 			SubjectEntityID: accessToken.SubjectID,
 		})
 		if err != nil {
