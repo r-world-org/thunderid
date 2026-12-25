@@ -193,7 +193,7 @@ describe('useSessionTimeoutsDraft', () => {
     rerender({section: {...data, readOnly: {absoluteTimeoutSeconds: 43200}, writable: {}}});
 
     expect(result.current.dirty).toBe(false);
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200});
+    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
   });
 
   // While a declarative resource sets the section, it is what is set here; the writable layer is ignored.
