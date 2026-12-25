@@ -102,6 +102,7 @@ type OfflineAccessPKCETestSuite struct {
 	authFlowID   string
 	appID        string
 	userID       string
+	username     string
 }
 
 func TestOfflineAccessPKCETestSuite(t *testing.T) {
@@ -188,19 +189,32 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 	configuredScopes, _ := oauthConfig["scopes"].([]interface{})
 	ts.Require().Contains(configuredScopes, "offline_access", "offline_access must be in the client's allowed scopes")
 
+}
+
+// SetupTest creates a fresh subject for every test. Reusing a user across tests causes a new
+// explicit consent to withdraw the previous consent, which correctly revokes its OFFLINE session
+// and makes sequential deadline tests order-dependent.
+func (ts *OfflineAccessPKCETestSuite) SetupTest() {
+	identity := fmt.Sprintf("%d", time.Now().UnixNano())
+	ts.username = "offline_access_pkce_" + identity
 	userID, err := testutils.CreateUser(testutils.User{
-		OUID:       ouID,
+		OUID:       ts.ouID,
 		Type:       "offline-access-pkce-person",
-		Attributes: json.RawMessage(`{"username":"offline_access_pkce_user","password":"OfflineAccessPkcePass1!","email":"offline-access-pkce@example.com"}`),
+		Attributes: json.RawMessage(fmt.Sprintf(`{"username":%q,"password":"OfflineAccessPkcePass1!","email":"offline-access-pkce-%s@example.com"}`, ts.username, identity)),
 	})
 	ts.Require().NoError(err)
 	ts.userID = userID
 }
 
-func (ts *OfflineAccessPKCETestSuite) TearDownSuite() {
+func (ts *OfflineAccessPKCETestSuite) TearDownTest() {
 	if ts.userID != "" {
-		_ = testutils.DeleteUser(ts.userID)
+		ts.Require().NoError(testutils.DeleteUser(ts.userID))
+		ts.userID = ""
+		ts.username = ""
 	}
+}
+
+func (ts *OfflineAccessPKCETestSuite) TearDownSuite() {
 	if ts.appID != "" {
 		_ = testutils.DeleteApplication(ts.appID)
 	}
@@ -287,7 +301,7 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE(approveOfflineAccess boo
 	initial, err := testutils.ExecuteAuthenticationFlow(executionID, nil, "")
 	ts.Require().NoError(err)
 	credentials, err := testutils.ExecuteAuthenticationFlow(executionID, map[string]string{
-		"username": offlineAccessUsername,
+		"username": ts.username,
 		"password": offlineAccessPassword,
 	}, "action_001", initial.ChallengeToken)
 	ts.Require().NoError(err)
@@ -319,13 +333,13 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE(approveOfflineAccess boo
 func (ts *OfflineAccessPKCETestSuite) applyOfflineSessionTimeouts(idle, absolute int64) {
 	original, err := testutils.GetWritableServerConfig("session")
 	ts.Require().NoError(err)
+	body := fmt.Sprintf(`{"offlineIdleTimeoutSeconds":%d,"offlineAbsoluteTimeoutSeconds":%d}`, idle, absolute)
+	ts.Require().NoError(testutils.PutWritableServerConfig("session", []byte(body)))
 	ts.T().Cleanup(func() {
 		if err := testutils.PutWritableServerConfig("session", original); err != nil {
 			ts.T().Errorf("failed to restore session config: %v", err)
 		}
 	})
-	body := fmt.Sprintf(`{"offlineIdleTimeoutSeconds":%d,"offlineAbsoluteTimeoutSeconds":%d}`, idle, absolute)
-	ts.Require().NoError(testutils.PutWritableServerConfig("session", []byte(body)))
 }
 
 func (ts *OfflineAccessPKCETestSuite) offlineSessionFor(token *testutils.TokenResponse) *testutils.SessionView {
