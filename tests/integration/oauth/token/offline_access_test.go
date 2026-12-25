@@ -160,6 +160,23 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 	ts.Require().NoError(json.Unmarshal(body, &appResponse))
 	ts.appID = appResponse["id"].(string)
 
+	readReq, err := http.NewRequest(http.MethodGet, testutils.TestServerURL+"/applications/"+ts.appID, nil)
+	ts.Require().NoError(err)
+	readResp, err := ts.client.Do(readReq)
+	ts.Require().NoError(err)
+	readBody, err := io.ReadAll(readResp.Body)
+	_ = readResp.Body.Close()
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, readResp.StatusCode, string(readBody))
+	var readApp map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(readBody, &readApp))
+	inbound, ok := readApp["inboundAuthConfig"].([]interface{})
+	ts.Require().True(ok && len(inbound) == 1, "unexpected inboundAuthConfig: %s", string(readBody))
+	oauthConfig := inbound[0].(map[string]interface{})["config"].(map[string]interface{})
+	ts.Require().Equal(true, oauthConfig["allowOfflineAccess"], "offline access must be enabled on this client")
+	configuredScopes, _ := oauthConfig["scopes"].([]interface{})
+	ts.Require().Contains(configuredScopes, "offline_access", "offline_access must be in the client's allowed scopes")
+
 	userID, err := testutils.CreateUser(testutils.User{
 		OUID:       ouID,
 		Type:       "offline-access-pkce-person",
@@ -191,6 +208,7 @@ func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep) *
 	ts.Require().NotNil(step.Data)
 	raw, ok := step.Data.AdditionalData["consentPrompt"].(string)
 	ts.Require().True(ok, "expected consentPrompt in flow additionalData")
+	ts.Require().Contains(raw, "offline_access", "the explicit consent prompt must include offline_access")
 	var purposes []offlineConsentPurpose
 	ts.Require().NoError(json.Unmarshal([]byte(raw), &purposes))
 	ts.Require().NotEmpty(purposes)
