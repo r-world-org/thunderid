@@ -286,6 +286,8 @@ const (
 	ProviderMetadataOfflineAccessRequested = "provider_ext_offline_access_requested"
 	// RuntimeKeyOfflineAccessConsentID carries the persisted consent record for the offline grant.
 	RuntimeKeyOfflineAccessConsentID = "offline_access_consent_id"
+	// RuntimeKeyOfflineAccessConsentExpiresAt carries the consent's absolute expiry timestamp.
+	RuntimeKeyOfflineAccessConsentExpiresAt = "offline_access_consent_expires_at"
 	// RuntimeKeyForceConsentReprompt indicates that consent must be re-prompted for all required
 	// claims, set when the authorization request includes prompt=consent.
 	RuntimeKeyForceConsentReprompt = "force_consent_reprompt"
