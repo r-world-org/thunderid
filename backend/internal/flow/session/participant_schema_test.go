@@ -260,7 +260,7 @@ func (s *ParticipantSchemaTestSuite) openSharedDB() (db, noWait *sql.DB) {
 	_, err = db.Exec(string(schema))
 	s.Require().NoError(err)
 	now := time.Unix(1700000000, 0).UTC()
-	_, err = db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1",
+	_, err = db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1", nil,
 		"handle-1", now, now, now, now.Add(time.Hour), now.Add(time.Hour), nil, string(StateActive), 1,
 		testDeploymentID)
 	s.Require().NoError(err)
