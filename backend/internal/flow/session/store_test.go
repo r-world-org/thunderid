@@ -75,7 +75,7 @@ func (s *StoreTestSuite) TestCreate_Success() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		sess.FlowExecutionID, sess.OriginSessionID, sess.HandleID,
+		sess.FlowExecutionID, nullableString(sess.OriginSessionID), sess.HandleID,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
@@ -95,7 +95,7 @@ func (s *StoreTestSuite) TestCreate_DBError() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		sess.FlowExecutionID, sess.OriginSessionID, sess.HandleID,
+		sess.FlowExecutionID, nullableString(sess.OriginSessionID), sess.HandleID,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
@@ -114,7 +114,7 @@ func (s *StoreTestSuite) TestCreate_ReportsAnInsertThatChangedNothing() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		sess.FlowExecutionID, sess.OriginSessionID, sess.HandleID,
+		sess.FlowExecutionID, nullableString(sess.OriginSessionID), sess.HandleID,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
