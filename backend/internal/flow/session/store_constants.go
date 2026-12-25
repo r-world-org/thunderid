@@ -305,6 +305,19 @@ var (
 
 	// queryGetSessionByID fetches a session, SSO or direct, by its id, the sid its tokens carry. Liveness
 	// checks (state, deadlines) are applied by the caller, not here.
+	// queryListSessionsByConsentID finds offline grants established by one persisted consent decision.
+	queryListSessionsByConsentID = model.DBQuery{
+		ID: "SEQ-SESS-35",
+		Query: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, ORIGIN_SESSION_ID, HANDLE_ID, ` +
+			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
+			`PROPERTIES, STATE, VERSION FROM "SESSION" ` +
+			`WHERE TYPE = 'OFFLINE' AND PROPERTIES->>'consentId' = $1 AND DEPLOYMENT_ID = $2`,
+		SQLiteQuery: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, ORIGIN_SESSION_ID, HANDLE_ID, ` +
+			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
+			`PROPERTIES, STATE, VERSION FROM "SESSION" ` +
+			`WHERE TYPE = 'OFFLINE' AND json_extract(PROPERTIES, '$.consentId') = $1 AND DEPLOYMENT_ID = $2`,
+	}
+
 	queryGetSessionByID = model.DBQuery{
 		ID: "SEQ-SESS-29",
 		Query: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, ORIGIN_SESSION_ID, HANDLE_ID, ` +
