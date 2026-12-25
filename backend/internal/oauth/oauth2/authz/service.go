@@ -921,6 +921,10 @@ func (as *authorizeService) AuthorizeWithSSOSession(ctx context.Context, app *pr
 		}
 	}
 	oidcScopes, permissionScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(req.Scope, app.ScopeClaims)
+	// The SSO-session endpoint is always silent (prompt=none); it can never establish offline consent.
+	oidcScopes = slices.DeleteFunc(slices.Clone(oidcScopes), func(scope string) bool {
+		return scope == oauth2const.ScopeOfflineAccess
+	})
 	oauthParams := &oauth2model.OAuthParameters{
 		ClientID:         app.ClientID,
 		StandardScopes:   oidcScopes,
