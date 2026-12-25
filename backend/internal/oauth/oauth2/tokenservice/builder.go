@@ -744,6 +744,9 @@ func (tb *tokenBuilder) buildRefreshTokenClaims(ctx *RefreshTokenBuildContext) (
 	if ctx.ConsentID != "" {
 		claims[constants.ClaimConsentID] = ctx.ConsentID
 	}
+	if ctx.ConsentID != "" {
+		claims[constants.ClaimConsentID] = ctx.ConsentID
+	}
 
 	// The refresh token carries only the granted values and the type versions they were approved on.
 	if len(ctx.AuthorizationDetails) > 0 {
