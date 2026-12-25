@@ -575,7 +575,13 @@ func (as *authorizeService) handleStandardAuthorizationRequest(
 	}
 
 	oidcScopes, nonOidcScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(scope, app.ScopeClaims)
-	oidcScopes, prompt = applyOfflineAccessPolicy(oidcScopes, app, responseType, prompt)
+	if as.ssoSession == nil {
+		oidcScopes = slices.DeleteFunc(slices.Clone(oidcScopes), func(s string) bool {
+			return s == oauth2const.ScopeOfflineAccess
+		})
+	} else {
+		oidcScopes, prompt = applyOfflineAccessPolicy(oidcScopes, app, responseType, prompt)
+	}
 
 	// The single target resource server, downscoping, and audience binding are resolved in
 	// initiateFlowAndStoreRequest, the path shared by both standard and PAR-based requests.
