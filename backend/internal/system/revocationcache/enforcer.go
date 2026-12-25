@@ -5,6 +5,8 @@ package revocationcache
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -20,16 +22,27 @@ type EnforcerInterface interface {
 
 // enforcer serves revocation checks from the in-memory cache. It holds no write capability.
 type enforcer struct {
-	cache *revokedCache
+	cache  *revokedCache
+	maxAge time.Duration
 }
 
-// newEnforcer creates an enforcer backed by the given cache.
+// newEnforcer creates an enforcer backed by the given cache using the default maximum snapshot age.
 func newEnforcer(cache *revokedCache) *enforcer {
-	return &enforcer{cache: cache}
+	return newEnforcerWithMaxAge(cache, defaultSyncInterval*2)
 }
 
-// EnsureNotRevoked returns errTokenRevoked when the identity matches a cached deny-list entry.
+func newEnforcerWithMaxAge(cache *revokedCache, maxAge time.Duration) *enforcer {
+	if maxAge <= 0 {
+		maxAge = defaultSyncInterval * 2
+	}
+	return &enforcer{cache: cache, maxAge: maxAge}
+}
+
+// EnsureNotRevoked rejects stale snapshots and identities that match a cached deny-list entry.
 func (e *enforcer) EnsureNotRevoked(_ context.Context, identity security.RevocationIdentity) error {
+	if fresh, age := e.cache.isFresh(e.maxAge); !fresh {
+		return fmt.Errorf("%w: last successful snapshot age %s exceeds maximum %s", errCacheStale, age, e.maxAge)
+	}
 	if identity.JTI != "" && e.cache.isTokenRevoked(identity.JTI) {
 		return errTokenRevoked
 	}

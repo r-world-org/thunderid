@@ -117,8 +117,7 @@ func main() {
 	}
 
 	// Initialize the Resource Server token-revocation cache. The initial deny-list snapshot is loaded
-	// synchronously so enforcement is live before the first request; if that load fails the server
-	// still starts and the syncer repopulates the cache on its next tick.
+	// synchronously; a failed load prevents startup rather than serving requests with an empty deny list.
 	revocationEnforcer, revocationSyncer := initRevocationCache(ctx, logger, cfg)
 	revocationSyncer.Start(ctx)
 
@@ -190,8 +189,8 @@ func initEventBus(ctx context.Context, logger *log.Logger,
 }
 
 // initRevocationCache builds the Resource Server token-revocation enforcer and its background syncer
-// from the server security configuration. An unsupported source configuration fails startup; a
-// failed initial deny-list load does not — the server starts and the syncer populates the cache later.
+// from the server security configuration. Unsupported sources and failed initial deny-list loads
+// both fail startup so the server never authorizes against an unknown revocation snapshot.
 func initRevocationCache(ctx context.Context, logger *log.Logger,
 	cfg *config.Config) (revocationcache.EnforcerInterface, revocationcache.Syncer) {
 	rc := cfg.Server.SecurityConfig.TokenRevocation

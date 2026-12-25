@@ -11,8 +11,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/thunder-id/thunderid/internal/system/log"
 )
 
 // sourceDB is the cfg.Source value selecting the operation-database sync source (the only one today).
@@ -25,8 +23,7 @@ const defaultSyncInterval = time.Minute
 // returns no-op implementations. Otherwise it selects the sync source from cfg.Source, performs a
 // synchronous initial load of the deny-list snapshot, and returns the enforcer (consulted on the
 // request hot path) together with the syncer (whose lifecycle the caller owns). An unsupported source
-// returns a non-nil error; a failed initial load does not, so a transient source outage never stops
-// startup: enforcement begins with an empty deny list that the syncer repopulates on its next tick.
+// or failed initial load returns an error: an empty deny list must never be used to authorize tokens.
 func Initialize(cfg Config) (EnforcerInterface, Syncer, error) {
 	if !cfg.Enabled {
 		return noopEnforcer{}, noopSyncer{}, nil
@@ -37,7 +34,10 @@ func Initialize(cfg Config) (EnforcerInterface, Syncer, error) {
 		return nil, nil, err
 	}
 
-	enforcer, syncer := initializeWithSource(cfg, source)
+	enforcer, syncer, err := initializeWithSource(cfg, source)
+	if err != nil {
+		return nil, nil, err
+	}
 	return enforcer, syncer, nil
 }
 
@@ -52,10 +52,9 @@ func selectSource(source string) (syncSource, error) {
 }
 
 // initializeWithSource wires the cache, enforcer, and syncer against the given source and performs a
-// best-effort synchronous initial load. It is the seam the tests drive with a fake source. A failed
-// initial load is logged and does not stop startup: the deny list starts empty and the syncer
-// repopulates it on its next tick.
-func initializeWithSource(cfg Config, source syncSource) (EnforcerInterface, Syncer) {
+// synchronous initial load. It is the seam the tests drive with a fake source. A failed initial load
+// returns an error so callers cannot start serving requests with an empty deny list.
+func initializeWithSource(cfg Config, source syncSource) (EnforcerInterface, Syncer, error) {
 	interval := cfg.SyncInterval
 	if interval <= 0 {
 		interval = defaultSyncInterval
@@ -64,10 +63,10 @@ func initializeWithSource(cfg Config, source syncSource) (EnforcerInterface, Syn
 	cache := newRevokedCache()
 	s := newSyncer(source, cache, interval)
 	if err := s.refresh(context.Background()); err != nil {
-		s.logger.Error(context.Background(),
-			"Failed to load initial revoked token snapshot; starting with an empty deny list and "+
-				"retrying on the next sync", log.Error(err))
+		return nil, nil, fmt.Errorf("failed to load initial revoked token snapshot: %w", err)
 	}
 
-	return newEnforcer(cache), s
+	// Permit one missed polling cycle before failing closed. This tolerates a transient refresh
+	// failure while bounding the age of any snapshot used for authorization to two sync intervals.
+	return newEnforcerWithMaxAge(cache, interval*2), s, nil
 }

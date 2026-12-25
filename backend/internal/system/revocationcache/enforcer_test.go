@@ -132,6 +132,32 @@ func TestEnforcer_AppKeyExpiredEntry(t *testing.T) {
 	}), "an expired app-key entry no longer rejects")
 }
 
+func TestEnforcer_EmptyCacheFailsClosed(t *testing.T) {
+	e := newEnforcerWithMaxAge(newRevokedCache(), time.Minute)
+
+	err := e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "unknown"})
+	assert.ErrorIs(t, err, errCacheStale)
+}
+
+func TestEnforcer_StaleSnapshotFailsClosedAndFreshSnapshotRecovers(t *testing.T) {
+	cache := newRevokedCache()
+	cache.replace(revokedSnapshot{})
+	e := newEnforcerWithMaxAge(cache, time.Minute)
+	assert.NoError(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "active"}))
+
+	cache.mu.Lock()
+	cache.lastSuccessfulRefresh = time.Now().Add(-2 * time.Minute)
+	cache.mu.Unlock()
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "active"}),
+		errCacheStale, "an expired snapshot lease must not authorize a token")
+
+	cache.replace(revokedSnapshot{Tokens: []revokedEntry{futureEntry("revoked")}})
+	assert.NoError(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "active"}),
+		"a successful full refresh restores enforcement")
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "revoked"}),
+		errTokenRevoked, "the refreshed deny list is enforced")
+}
+
 func TestNoopEnforcer_AlwaysAllows(t *testing.T) {
 	var e EnforcerInterface = noopEnforcer{}
 	assert.NoError(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "anything"}))
