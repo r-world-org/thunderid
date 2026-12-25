@@ -41,7 +41,7 @@ An offline grant is a separate session, not a longer lifetime for the browser's 
 - `ORIGIN_SESSION_ID` records the interactive session that established the grant for provenance only. It is not a foreign key and is never consulted for offline liveness; ending or expiring the origin cannot end the offline session.
 - Offline sessions have independent `offlineIdleTimeoutSeconds` and `offlineAbsoluteTimeoutSeconds` limits in the existing `session` configuration. Defaults are 30 days idle and 90 days absolute, subject to the deployment's existing maximum idle and absolute limits. Refresh activity slides only the offline idle deadline; the absolute deadline never moves. Access and refresh tokens are capped at that absolute deadline.
 - A refresh requires a live offline session and the application participant that holds the grant's family. Refresh rotation and replay detection remain unchanged. Revoking the family removes its participant and ends an empty offline session.
-- Sign-out of the origin session does not revoke the offline family and does not send back-channel logout for the offline session. Sign-out-everywhere, explicit grant revocation, consent withdrawal, application removal, credential reset and account disable/delete must still end offline access through the existing session/revocation lifecycle.
+- Sign-out of the origin session does not revoke the offline family and does not send back-channel logout for the offline session. Sign-out-everywhere, explicit grant revocation, consent withdrawal, application removal, credential reset and account disable/delete must still end offline access through the existing session/revocation lifecycle. Consent withdrawal records a time-bounded `consent_id` criterion retained for the configured offline absolute lifetime, rejects authorization codes created before the withdrawal cutoff, and allows a later explicit re-consent to establish a fresh grant with a new token family.
 - Offline sessions appear in the existing subject/application session lists and are revocable through the existing session-management API. The Console labels them as “Offline access”; they are never considered by the SSO resolver.
 
 The existing runtime-persistent database needs an explicit upgrade before deploying code that reads `ORIGIN_SESSION_ID`. Use `backend/scripts/upgrade_runtime_persistent_offline_sessions.sh` with the matching database type; it upgrades the existing `SESSION` table and preserves existing SSO/DIRECT rows. The command is not run automatically and must be applied to the target database as a separately controlled migration.
@@ -52,7 +52,7 @@ The feature extends existing components. It adds no package.
 
 | Component | Responsibility |
 |---|---|
-| `session.Service` (`internal/flow/session`) | Owns `SESSION` and `SESSION_PARTICIPANT`. Gains `CreateDirect`, an internal `RemoveParticipant` and a live check used by refresh. `TerminateBySubject` ends every session of a subject, after its caller has written a subject criterion bounded at the change. |
+| `session.Service` (`internal/flow/session`) | Owns `SESSION` and `SESSION_PARTICIPANT`. Gains `CreateDirect` and `CreateOffline`, consent-scoped offline termination, an internal `RemoveParticipant` and type-specific live checks used by refresh. `TerminateBySubject` ends every session of a subject, after its caller has written a subject criterion bounded at the change. |
 | Session node (`SessionExecutor`) | Creates or joins an SSO session, as today. Fails the login when it can't generate a token family. |
 | Auth assert executor | When the flow established no session, generates a `sid` and `tfid`, puts them on the assertion, then records the direct session with the app as its participant. |
 | Binding resolver (`internal/oauth/oauth2/tokenservice`) | Decides every grant's binding from its grant type and what the grant presented. Every grant takes its binding from it instead of deciding on its own. |
@@ -78,7 +78,7 @@ flowchart TB
         MGT["#3400 APIs"]
         TRG["Logout, app removal"]
         AE["Account events"]
-        DL[("Deny list<br/>token_family, subject")]
+        DL[("Deny list<br/>token_family, subject, consent_id")]
         BCL["Back-channel logout"]
     end
     SN --> S
@@ -99,7 +99,7 @@ The feature uses these existing seams without changing their contracts:
 | Seam | Use |
 |---|---|
 | Criteria revoker | Writes `token_family` criteria to the deny list for the participants that logout, the #3400 APIs and app removal end. An account event's flow writes a `subject` criterion through it before its sessions end. |
-| Token validator and the Resource Server cache | Check the deny list by `tfid`. No new dimension is added. |
+| Token validator and the Resource Server cache | Check the deny list by `tfid`; the Authorization Server token validator also checks the consent ID carried by offline access and refresh tokens. Consent criteria are time-bounded at withdrawal and retained for the maximum offline token lifetime. |
 | Session termination topic | `TerminatedSession` events drive back-channel logout, as specified in [the back-channel logout specification](../back-channel-logout/spec.md). |
 | Revocation executors (`CriteriaRevocationExecutor`, `SessionRevocationExecutor`) | Run the non-session triggers as system flows. |
 | `ENTITY` | Resolves a `SUBJECT_ID` to a user or an agent, and an `APP_ID` to an application or an agent. |
