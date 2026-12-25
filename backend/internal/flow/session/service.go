@@ -258,6 +258,10 @@ type consentCriteriaRevoker interface {
 	RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error
 }
 
+type consentDeletionCriteriaRevoker interface {
+	RevokeConsentIDPermanently(ctx context.Context, consentID string, tokenLifetime time.Duration) error
+}
+
 // service is the store-backed implementation of Service.
 type service struct {
 	store            sessionStore
@@ -910,6 +914,37 @@ func (s *service) TerminateByConsentID(ctx context.Context, consentID string) er
 	}
 	if _, err := s.terminateSessions(ctx, sessions, nil, TerminationReasonConsentRevoked, true); err != nil {
 		return fmt.Errorf("failed to terminate offline sessions after consent withdrawal: %w", err)
+	}
+	return nil
+}
+
+// TerminateByConsentIDPermanently ends every offline session tied to a consent record that is being deleted.
+// Unlike an editable consent withdrawal, a deleted consent ID can never be re-consented, so its revocation
+// is terminal and rejects artifacts created before or after the deletion boundary.
+func (s *service) TerminateByConsentIDPermanently(ctx context.Context, consentID string) error {
+	if consentID == "" {
+		return nil
+	}
+	revoker, ok := s.criteriaRevoker.(consentDeletionCriteriaRevoker)
+	if !ok {
+		return fmt.Errorf("permanent offline consent revocation is unavailable")
+	}
+	if err := revoker.RevokeConsentIDPermanently(ctx, consentID, s.timeouts.current(ctx).OfflineAbsolute); err != nil {
+		return fmt.Errorf("failed to permanently revoke tokens for deleted consent: %w", err)
+	}
+	store, ok := s.store.(consentSessionStore)
+	if !ok {
+		return fmt.Errorf("offline consent session lookup is unavailable")
+	}
+	sessions, err := store.ListByConsentID(ctx, consentID)
+	if err != nil {
+		return fmt.Errorf("failed to list offline sessions by deleted consent: %w", err)
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
+	if _, err := s.terminateSessions(ctx, sessions, nil, TerminationReasonConsentRevoked, true); err != nil {
+		return fmt.Errorf("failed to terminate offline sessions for deleted consent: %w", err)
 	}
 	return nil
 }
