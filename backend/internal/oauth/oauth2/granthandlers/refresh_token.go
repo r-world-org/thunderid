@@ -392,6 +392,15 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			expiryTime := time.Unix(refreshTokenClaims.Exp, 0).UTC()
 			if err := h.refreshRevoker.RevokeRefreshToken(
 				ctx, refreshTokenClaims.JTI, expiryTime); err != nil {
+				if errors.Is(err, revocation.ErrRefreshTokenAlreadyConsumed) {
+					// Two requests may both validate before either writes the deny list. The unique-key
+					// insert elects one winner; the loser is a replay and must revoke the family.
+					h.revokeTokenFamilyOnReplay(ctx, tokenRequest.RefreshToken, logger)
+					return nil, &model.ErrorResponse{
+						Error:            constants.ErrorInvalidGrant,
+						ErrorDescription: "Invalid refresh token",
+					}
+				}
 				logger.Error(ctx, "Failed to revoke rotated refresh token", log.Error(err))
 				return nil, &model.ErrorResponse{
 					Error:            constants.ErrorServerError,
