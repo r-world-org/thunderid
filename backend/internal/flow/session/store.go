@@ -74,6 +74,13 @@ func (st *store) GetByID(ctx context.Context, sessionID string) (*Session, error
 }
 
 // ListBySubject returns every session owned by the subject.
+func (st *store) ListByConsentID(ctx context.Context, consentID string) ([]Session, error) {
+	if consentID == "" {
+		return nil, nil
+	}
+	return st.querySessions(ctx, "offline sessions by consent", queryListSessionsByConsentID, consentID)
+}
+
 func (st *store) ListBySubject(ctx context.Context, subjectID string) ([]Session, error) {
 	return st.querySessions(ctx, "sessions by subject", queryListSessionsBySubject, subjectID, st.deploymentID)
 }
