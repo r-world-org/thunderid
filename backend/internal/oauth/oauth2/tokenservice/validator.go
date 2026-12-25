@@ -988,13 +988,14 @@ func (tv *tokenValidator) ensureNotRevoked(ctx context.Context, claims map[strin
 // points cover the same dimensions.
 func revocationIdentity(claims map[string]interface{}, jti, tokenFamilyID string) (
 	revocation.RevocationIdentity, error) {
-	criteria := make([]revocation.Criterion, 0, 3)
-	if consentID, _ := extractStringClaim(claims, constants.ClaimConsentID); consentID != "" {
-		criteria = append(criteria, revocation.Criterion{Type: revocation.CriterionTypeConsent, Value: consentID})
-	}
+	criteria := make([]revocation.Criterion, 0, 4)
+	// Keep token_family first: callers and diagnostics use it as the primary grant-wide dimension.
 	if tokenFamilyID != "" {
 		criteria = append(criteria,
 			revocation.Criterion{Type: revocation.CriterionTypeTokenFamily, Value: tokenFamilyID})
+	}
+	if consentID, _ := extractStringClaim(claims, constants.ClaimConsentID); consentID != "" {
+		criteria = append(criteria, revocation.Criterion{Type: revocation.CriterionTypeConsent, Value: consentID})
 	}
 	subject, _ := extractStringClaim(claims, constants.ClaimSub)
 	accessTokenSubject, _ := extractStringClaim(claims, constants.ClaimAccessTokenSubject)
