@@ -338,6 +338,42 @@ func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRota
 	ts.Equal(tfid, initialRefresh.Additional["tfid"])
 	ts.Equal(consentID, initialRefresh.Additional["consent_id"])
 
+	// The interactive SSO origin can end independently; the offline session and its refresh family must survive.
+	admin := testutils.GetHTTPClient()
+	var beforeLogout testutils.SessionListView
+	status, raw, listErr := testutils.GetSessions(admin,
+		"/sessions?userId="+url.QueryEscape(ts.userID), &beforeLogout)
+	ts.Require().NoError(listErr)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	var originSessionID string
+	var offlineSessionListed bool
+	for _, listed := range beforeLogout.Sessions {
+		if listed.Type == "SSO" && listed.ID != sid {
+			originSessionID = listed.ID
+		}
+		if listed.ID == sid {
+			offlineSessionListed = true
+			ts.Equal("OFFLINE", listed.Type)
+		}
+	}
+	ts.Require().NotEmpty(originSessionID, "the sign-in must have a distinct interactive SSO session")
+	ts.Require().True(offlineSessionListed, "the independent offline session must be listed")
+	revokeStatus, revokeBody, revokeErr := testutils.DeleteSessions(admin, "/sessions/"+url.PathEscape(originSessionID))
+	ts.Require().NoError(revokeErr)
+	ts.Require().Equal(http.StatusOK, revokeStatus, revokeBody)
+	var revokedOrigin testutils.SessionRevocationView
+	ts.Require().NoError(json.Unmarshal([]byte(revokeBody), &revokedOrigin), revokeBody)
+	ts.Require().Len(revokedOrigin.Sessions, 1)
+	ts.Equal(originSessionID, revokedOrigin.Sessions[0].ID)
+	var afterLogout testutils.SessionListView
+	status, raw, listErr = testutils.GetSessions(admin,
+		"/sessions?userId="+url.QueryEscape(ts.userID), &afterLogout)
+	ts.Require().NoError(listErr)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	ts.Require().NotEmpty(afterLogout.Sessions)
+	ts.Equal(sid, afterLogout.Sessions[0].ID, "interactive logout must leave the offline session alive")
+	ts.Equal("OFFLINE", afterLogout.Sessions[0].Type)
+
 	status, rotated := ts.refresh(initial.RefreshToken)
 	ts.Require().Equal(http.StatusOK, status, "%v", rotated)
 	rotatedAccessToken, ok := rotated["access_token"].(string)
