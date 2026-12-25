@@ -752,6 +752,7 @@ type OAuthProfile struct {
 	RedirectURIs                       []string            `json:"redirectUris"`
 	PostLogoutRedirectURIs             []string            `json:"postLogoutRedirectUris,omitempty"`
 	BackchannelLogoutURI               string              `json:"backchannelLogoutUri,omitempty"`
+	AllowOfflineAccess                 bool                `json:"allowOfflineAccess"`
 	GrantTypes                         []string            `json:"grantTypes"`
 	ResponseTypes                      []string            `json:"responseTypes"`
 	TokenEndpointAuthMethod            string              `json:"tokenEndpointAuthMethod"`
