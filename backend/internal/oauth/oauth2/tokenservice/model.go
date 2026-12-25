@@ -72,6 +72,8 @@ type AccessTokenBuildContext struct {
 	TokenFamilyID string
 	// ConsentID binds this grant to the consent record that authorized offline access.
 	ConsentID string
+	// SessionID, when set, is emitted as the sid claim naming the session backing this access token.
+	SessionID string
 	// SubjectEntityID is the resource ID of the entity Subject refers to, and SubjectCategory its
 	// entity category. Grant handlers set them when an upstream layer already knows the answer (the
 	// flow assertion for authorization_code), which spares the builder an entity read. Left empty the

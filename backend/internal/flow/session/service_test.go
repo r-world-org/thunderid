@@ -147,6 +147,13 @@ func readTimeouts(t *testing.T) timeoutsSource {
 	return source
 }
 
+// readTimeoutsTwice covers operations that read the same immutable timeout snapshot before and during session creation.
+func readTimeoutsTwice(t *testing.T) timeoutsSource {
+	source := newTimeoutsSourceMock(t)
+	source.EXPECT().current(mock.Anything).Return(newTimeouts(Config{}, deploymentLimits{})).Twice()
+	return source
+}
+
 // runTx makes the transaction mock execute the callback it is handed (commit-on-success semantics).
 func runTx(m *serviceMocks) {
 	m.tx.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
@@ -1329,6 +1336,7 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_RefreshKeepsKnownIPWhenClientH
 func (suite *ServiceTestSuite) TestRecordActivity_SlidesIdleUnderThrottle() {
 	svc, m := suite.newService()
 	svc.timeouts = readTimeouts(suite.T())
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 	var slide idleSlide
 	m.store.EXPECT().SlideIdleDeadline(mock.Anything, "sess-1", mock.Anything).
 		RunAndReturn(func(_ context.Context, _ string, s idleSlide) error {
@@ -1357,6 +1365,7 @@ func (suite *ServiceTestSuite) TestRecordActivity_EmptySessionIDIsNoop() {
 
 func (suite *ServiceTestSuite) TestRecordActivity_StoreError() {
 	svc, m := suite.newService()
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 	m.store.EXPECT().SlideIdleDeadline(mock.Anything, "sess-1", mock.Anything).
 		Return(errors.New("db down"))
 
@@ -1482,7 +1491,7 @@ func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOffline
 	offline := Session{SessionID: "offline-1", Type: TypeOffline, SubjectID: "user-1"}
 	svc.store = consentSessionStoreAdapter{sessionStore: m.store, sessions: []Session{offline}}
 	runTx(m)
-	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Run(func(mock.Arguments) {
+	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Run(func(_ context.Context, _ string) {
 		suite.True(consentRevoked, "consent-wide token revocation must precede session deletion")
 	}).Return(true, nil)
 	m.store.EXPECT().Delete(mock.Anything, "offline-1").Return(nil)
@@ -2691,7 +2700,7 @@ func offlineInput() CreateOfflineInput {
 
 func (suite *ServiceTestSuite) TestCreateOffline_RecordsIndependentSessionAndParticipant() {
 	svc, m := suite.newService()
-	svc.timeouts = readTimeouts(suite.T())
+	svc.timeouts = readTimeoutsTwice(suite.T())
 	runTx(m)
 	origin := Session{
 		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
@@ -2721,7 +2730,7 @@ func (suite *ServiceTestSuite) TestCreateOffline_RecordsIndependentSessionAndPar
 
 func (suite *ServiceTestSuite) TestCreateOffline_CapsSessionAtConsentExpiry() {
 	svc, m := suite.newService()
-	svc.timeouts = readTimeouts(suite.T())
+	svc.timeouts = readTimeoutsTwice(suite.T())
 	runTx(m)
 	now := time.Now().UTC()
 	consentExpiry := now.Add(48 * time.Hour)
@@ -2747,7 +2756,7 @@ func (suite *ServiceTestSuite) TestCreateOffline_CapsSessionAtConsentExpiry() {
 
 func (suite *ServiceTestSuite) TestCreateOffline_RejectsExpiredConsent() {
 	svc, m := suite.newService()
-	svc.timeouts = readTimeouts(suite.T())
+	svc.timeouts = readTimeoutsTwice(suite.T())
 	runTx(m)
 	now := time.Now().UTC()
 	origin := Session{

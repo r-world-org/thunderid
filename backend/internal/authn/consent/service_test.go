@@ -146,8 +146,6 @@ func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PassesGroupIDFilter
 func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_OfflineAccessCreatesExplicitPermissionPrompt() {
 	s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).
 		Return([]consent.ConsentPurpose{}, nil)
-	s.mockConsentSvc.On("SearchConsents", mock.Anything, mock.Anything).
-		Return([]*consent.Consent{}, nil)
 	session := s.expectSessionToken()
 
 	result, svcErr := s.service.ResolveConsent(context.Background(), "ou1", "app1", "App 1", "user1",

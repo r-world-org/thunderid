@@ -3049,6 +3049,49 @@ func TestResolveActorIdentity_NoProviderOrNoActor(t *testing.T) {
 // testSessionID is the SSO session id the ID and refresh token tests carry through the sid path.
 const testSessionID = "sess-1"
 
+func (suite *TokenBuilderTestSuite) TestBuildAccessToken_CarriesSessionIDAsSid() {
+	ctx := &AccessTokenBuildContext{
+		Subject: "user123", Audiences: []string{"app123"}, ClientID: "test-client",
+		SubjectAttributes: map[string]interface{}{constants.ClaimSessionID: "attacker-supplied"},
+		OAuthApp: suite.oauthApp, SessionID: testSessionID, ValidityPeriod: 3600,
+	}
+
+	suite.mockJWTService.On("GenerateJWTAt",
+		mock.Anything, "user123", mock.Anything, mock.Anything, int64(3600),
+		mock.MatchedBy(func(claims map[string]interface{}) bool {
+			return claims[constants.ClaimSessionID] == testSessionID
+		}), jwt.TokenTypeAccessToken, mock.Anything,
+	).Return(testAccessToken, time.Now().Unix(), nil)
+
+	result, err := suite.builder.BuildAccessToken(context.Background(), ctx)
+
+	suite.NoError(err)
+	suite.Equal(testAccessToken, result.Token)
+	suite.mockJWTService.AssertExpectations(suite.T())
+}
+
+func (suite *TokenBuilderTestSuite) TestBuildAccessToken_OmitsSidWithoutSession() {
+	ctx := &AccessTokenBuildContext{
+		Subject: "user123", Audiences: []string{"app123"}, ClientID: "test-client",
+		SubjectAttributes: map[string]interface{}{constants.ClaimSessionID: "attacker-supplied"},
+		OAuthApp: suite.oauthApp, ValidityPeriod: 3600,
+	}
+
+	suite.mockJWTService.On("GenerateJWTAt",
+		mock.Anything, "user123", mock.Anything, mock.Anything, int64(3600),
+		mock.MatchedBy(func(claims map[string]interface{}) bool {
+			_, has := claims[constants.ClaimSessionID]
+			return !has
+		}), jwt.TokenTypeAccessToken, mock.Anything,
+	).Return(testAccessToken, time.Now().Unix(), nil)
+
+	result, err := suite.builder.BuildAccessToken(context.Background(), ctx)
+
+	suite.NoError(err)
+	suite.Equal(testAccessToken, result.Token)
+	suite.mockJWTService.AssertExpectations(suite.T())
+}
+
 func (suite *TokenBuilderTestSuite) TestBuildIDToken_CarriesSessionIDAsSid() {
 	ctx := &IDTokenBuildContext{
 		Subject:   "user123",

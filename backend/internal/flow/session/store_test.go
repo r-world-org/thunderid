@@ -758,7 +758,7 @@ func (s *StoreTestSuite) TestCreate_DirectSession() {
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
 	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
 		sess.SessionID, string(TypeDirect), sess.SubjectID, sess.FlowID, sess.FlowVersion,
-		nil, nil,
+		nil, nil, nil,
 		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
 		nil, sess.AbsoluteExpiresAt, sampleProperties,
 		string(sess.State), sess.Version, testDeploymentID).
