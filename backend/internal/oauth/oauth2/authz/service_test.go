@@ -52,6 +52,35 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/resourcemock"
 )
 
+func TestApplyOfflineAccessPolicy(t *testing.T) {
+	allowed := &providers.OAuthClient{
+		AllowOfflineAccess: true,
+		GrantTypes: []providers.GrantType{providers.GrantTypeAuthorizationCode},
+	}
+	tests := []struct {
+		name        string
+		app         *providers.OAuthClient
+		response    string
+		prompt      string
+		wantScopes  []string
+		wantPrompt  string
+	}{
+		{name: "disallowed client", app: &providers.OAuthClient{GrantTypes: []providers.GrantType{providers.GrantTypeAuthorizationCode}}, response: "code", wantScopes: []string{"openid"}},
+		{name: "no authorization code", app: allowed, response: "id_token", wantScopes: []string{"openid"}},
+		{name: "silent request", app: allowed, response: "code", prompt: "none", wantScopes: []string{"openid"}, wantPrompt: "none"},
+		{name: "adds consent prompt", app: allowed, response: "code", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: oauth2const.PromptConsent},
+		{name: "preserves existing consent prompt", app: allowed, response: "code", prompt: "login consent", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: "login consent"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotScopes, gotPrompt := applyOfflineAccessPolicy(
+				[]string{"openid", oauth2const.ScopeOfflineAccess}, tc.app, tc.response, tc.prompt)
+			assert.Equal(t, tc.wantScopes, gotScopes)
+			assert.Equal(t, tc.wantPrompt, gotPrompt)
+		})
+	}
+}
+
 func authorizeServiceCfgFromRuntime() oauthconfig.Config {
 	runtime := config.GetServerRuntime()
 	return oauthconfig.Config{
