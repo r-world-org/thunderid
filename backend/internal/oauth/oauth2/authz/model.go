@@ -109,6 +109,7 @@ type assertionClaims struct {
 	authorizationRequestID string
 	tokenFamilyID          string
 	sessionID              string
+	consentID              string
 	correlationID          string
 	subjectID              string
 	subjectCategory        string
