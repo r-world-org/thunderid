@@ -1,0 +1,327 @@
+// Copyright 2026 The ThunderID Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package token
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/stretchr/testify/suite"
+	"github.com/thunder-id/thunderid/tests/integration/testutils"
+)
+
+const (
+	offlineAccessClientID    = "offline_access_pkce_test_client"
+	offlineAccessRedirectURI = "https://offline-access.example.com/callback"
+	offlineAccessUsername    = "offline_access_pkce_user"
+	offlineAccessPassword    = "OfflineAccessPkcePass1!"
+)
+
+var offlineAccessUserType = testutils.UserType{
+	Handle:      "offline-access-pkce-person",
+	DisplayName: "Offline Access PKCE Person",
+	Schema: map[string]interface{}{
+		"username": map[string]interface{}{"type": "string"},
+		"password": map[string]interface{}{"type": "string", "credential": true},
+		"email":    map[string]interface{}{"type": "string"},
+	},
+}
+
+// offlineAccessAuthFlow requires explicit consent after authenticating the user.
+var offlineAccessAuthFlow = testutils.Flow{
+	Name:     "Offline Access PKCE Auth Flow",
+	FlowType: "AUTHENTICATION",
+	Handle:   "auth_flow_offline_access_pkce_test",
+	Nodes: []map[string]interface{}{
+		{"id": "start", "type": "START", "onSuccess": "prompt_credentials"},
+		{"id": "prompt_credentials", "type": "PROMPT", "prompts": []map[string]interface{}{
+			{"inputs": []map[string]interface{}{
+				{"ref": "input_001", "identifier": "username", "type": "TEXT_INPUT", "required": true},
+				{"ref": "input_002", "identifier": "password", "type": "PASSWORD_INPUT", "required": true},
+			}, "action": map[string]interface{}{"ref": "action_001", "nextNode": "credentials_auth"}},
+		}},
+		{"id": "credentials_auth", "type": "TASK_EXECUTION", "executor": map[string]interface{}{
+			"name": "CredentialsAuthExecutor",
+			"inputs": []map[string]interface{}{
+				{"ref": "input_001", "identifier": "username", "type": "TEXT_INPUT", "required": true},
+				{"ref": "input_002", "identifier": "password", "type": "PASSWORD_INPUT", "required": true},
+			},
+		}, "onSuccess": "authorization_check", "onIncomplete": "prompt_credentials"},
+		{"id": "authorization_check", "type": "TASK_EXECUTION",
+			"executor": map[string]interface{}{"name": "AuthorizationExecutor"}, "onSuccess": "consent_check"},
+		{"id": "consent_check", "type": "TASK_EXECUTION", "executor": map[string]interface{}{
+			"name": "ConsentExecutor",
+			"inputs": []map[string]interface{}{
+				{"ref": "input_f3px", "identifier": "consent_decisions", "type": "CONSENT_INPUT", "required": true},
+			},
+		}, "onSuccess": "auth_assert", "onIncomplete": "prompt_consent"},
+		{"id": "prompt_consent", "type": "PROMPT", "prompts": []map[string]interface{}{
+			{"inputs": []map[string]interface{}{
+				{"ref": "input_0ho7", "identifier": "consent_decisions", "type": "CONSENT_INPUT", "required": true},
+			}, "action": map[string]interface{}{"ref": "consent_action_allow", "nextNode": "consent_check"}},
+			{"inputs": []map[string]interface{}{
+				{"ref": "input_0ho7", "identifier": "consent_decisions", "type": "CONSENT_INPUT", "required": true},
+			}, "action": map[string]interface{}{"ref": "consent_action_deny", "nextNode": "consent_check"}},
+		}},
+		{"id": "auth_assert", "type": "TASK_EXECUTION",
+			"executor": map[string]interface{}{"name": "AuthAssertExecutor"}, "onSuccess": "end"},
+		{"id": "end", "type": "END"},
+	},
+}
+
+type offlineConsentPurpose struct {
+	PurposeName string                `json:"purposeName"`
+	Essential   []offlineConsentElement `json:"essential"`
+	Optional    []offlineConsentElement `json:"optional"`
+}
+
+type offlineConsentElement struct {
+	Name string `json:"name"`
+}
+
+type OfflineAccessPKCETestSuite struct {
+	suite.Suite
+	client       *http.Client
+	ouID         string
+	entityTypeID string
+	authFlowID   string
+	appID        string
+	userID       string
+}
+
+func TestOfflineAccessPKCETestSuite(t *testing.T) {
+	suite.Run(t, new(OfflineAccessPKCETestSuite))
+}
+
+func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
+	ts.client = testutils.GetHTTPClient()
+
+	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "offline-access-pkce-test-ou",
+		Name: "Offline Access PKCE Test OU",
+		Description: "Organization unit for offline-access PKCE integration tests",
+	})
+	ts.Require().NoError(err)
+	ts.ouID = ouID
+
+	offlineAccessUserType.OUID = ouID
+	entityTypeID, err := testutils.CreateUserType(offlineAccessUserType)
+	ts.Require().NoError(err)
+	ts.entityTypeID = entityTypeID
+
+	flowID, err := testutils.CreateFlow(offlineAccessAuthFlow)
+	ts.Require().NoError(err)
+	ts.authFlowID = flowID
+
+	app := map[string]interface{}{
+		"name": "OfflineAccessPKCETestApp",
+		"description": "Application for offline-access PKCE and refresh-rotation integration tests",
+		"ouId": ts.ouID,
+		"type": "fullstack",
+		"authFlowId": ts.authFlowID,
+		"isRegistrationFlowEnabled": false,
+		"allowedUserTypes": []string{"offline-access-pkce-person"},
+		"loginConsent": map[string]interface{}{"validityPeriod": 3600},
+		"inboundAuthConfig": []map[string]interface{}{
+			{"type": "oauth2", "config": map[string]interface{}{
+				"clientId": offlineAccessClientID,
+				"redirectUris": []string{offlineAccessRedirectURI},
+				"grantTypes": []string{"authorization_code", "refresh_token"},
+				"responseTypes": []string{"code"},
+				"tokenEndpointAuthMethod": "none",
+				"publicClient": true,
+				"pkceRequired": true,
+				"allowOfflineAccess": true,
+				"scopes": []string{"openid", "offline_access"},
+				"token": map[string]interface{}{
+					"refreshToken": map[string]interface{}{"validityPeriod": 3600},
+				},
+			}},
+		},
+	}
+	appJSON, err := json.Marshal(app)
+	ts.Require().NoError(err)
+	req, err := http.NewRequest(http.MethodPost, testutils.TestServerURL+"/applications", bytes.NewBuffer(appJSON))
+	ts.Require().NoError(err)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := ts.client.Do(req)
+	ts.Require().NoError(err)
+	body, readErr := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	ts.Require().NoError(readErr)
+	ts.Require().Equal(http.StatusCreated, resp.StatusCode, string(body))
+	var appResponse map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(body, &appResponse))
+	ts.appID = appResponse["id"].(string)
+
+	userID, err := testutils.CreateUser(testutils.User{
+		OUID: ouID,
+		Type: "offline-access-pkce-person",
+		Attributes: json.RawMessage(`{"username":"offline_access_pkce_user","password":"OfflineAccessPkcePass1!","email":"offline-access-pkce@example.com"}`),
+	})
+	ts.Require().NoError(err)
+	ts.userID = userID
+}
+
+func (ts *OfflineAccessPKCETestSuite) TearDownSuite() {
+	if ts.userID != "" {
+		_ = testutils.DeleteUser(ts.userID)
+	}
+	if ts.appID != "" {
+		_ = testutils.DeleteApplication(ts.appID)
+	}
+	if ts.authFlowID != "" {
+		_ = testutils.DeleteFlow(ts.authFlowID)
+	}
+	if ts.entityTypeID != "" {
+		_ = testutils.DeleteUserType(ts.entityTypeID)
+	}
+	if ts.ouID != "" {
+		_ = testutils.DeleteOrganizationUnit(ts.ouID)
+	}
+}
+
+func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep) *testutils.FlowStep {
+	ts.Require().NotNil(step.Data)
+	raw, ok := step.Data.AdditionalData["consentPrompt"].(string)
+	ts.Require().True(ok, "expected consentPrompt in flow additionalData")
+	var purposes []offlineConsentPurpose
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &purposes))
+	ts.Require().NotEmpty(purposes)
+
+	type elementDecision struct {
+		Name string `json:"name"`
+		Approved bool `json:"approved"`
+	}
+	type purposeDecision struct {
+		PurposeName string `json:"purposeName"`
+		Approved bool `json:"approved"`
+		Elements []elementDecision `json:"elements"`
+	}
+	type decisions struct {
+		Approved bool `json:"approved"`
+		Purposes []purposeDecision `json:"purposes"`
+	}
+	approved := decisions{Approved: true}
+	for _, purpose := range purposes {
+		decision := purposeDecision{PurposeName: purpose.PurposeName, Approved: true}
+		for _, element := range append(append([]offlineConsentElement{}, purpose.Essential...), purpose.Optional...) {
+			decision.Elements = append(decision.Elements, elementDecision{Name: element.Name, Approved: true})
+		}
+		approved.Purposes = append(approved.Purposes, decision)
+	}
+	encoded, err := json.Marshal(approved)
+	ts.Require().NoError(err)
+	next, err := testutils.ExecuteAuthenticationFlow(step.ExecutionID, map[string]string{
+		"consent_decisions": string(encoded),
+	}, "consent_action_allow", step.ChallengeToken)
+	ts.Require().NoError(err)
+	return next
+}
+
+func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenResponse {
+	verifier, err := testutils.GenerateCodeVerifier()
+	ts.Require().NoError(err)
+	challenge := testutils.GenerateCodeChallenge(verifier)
+	resp, err := testutils.InitiateAuthorizationFlowWithPKCE(
+		offlineAccessClientID, offlineAccessRedirectURI, "code", "openid offline_access",
+		"offline-access-pkce-state", "", challenge, "S256")
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Require().Equal(http.StatusFound, resp.StatusCode)
+
+	authID, executionID, err := testutils.ExtractAuthData(resp.Header.Get("Location"))
+	ts.Require().NoError(err)
+	initial, err := testutils.ExecuteAuthenticationFlow(executionID, nil, "")
+	ts.Require().NoError(err)
+	credentials, err := testutils.ExecuteAuthenticationFlow(executionID, map[string]string{
+		"username": offlineAccessUsername,
+		"password": offlineAccessPassword,
+	}, "action_001", initial.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().NotEqual("COMPLETE", credentials.FlowStatus, "first offline grant must request explicit consent")
+	completed := ts.approveConsent(credentials)
+	ts.Require().Equal("COMPLETE", completed.FlowStatus)
+	ts.Require().NotEmpty(completed.Assertion)
+
+	authzResp, err := testutils.CompleteAuthorization(authID, completed.Assertion)
+	ts.Require().NoError(err)
+	code, err := testutils.ExtractAuthorizationCode(authzResp.RedirectURI)
+	ts.Require().NoError(err)
+
+	tokenResult, err := testutils.RequestTokenWithPKCE(
+		offlineAccessClientID, "", code, offlineAccessRedirectURI, "authorization_code", verifier)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, tokenResult.StatusCode, string(tokenResult.Body))
+	ts.Require().NotNil(tokenResult.Token)
+	ts.Require().NotEmpty(tokenResult.Token.RefreshToken)
+	return tokenResult.Token
+}
+
+func (ts *OfflineAccessPKCETestSuite) refresh(refreshToken string) (int, map[string]interface{}) {
+	form := url.Values{}
+	form.Set("grant_type", "refresh_token")
+	form.Set("refresh_token", refreshToken)
+	form.Set("client_id", offlineAccessClientID)
+	req, err := http.NewRequest(http.MethodPost, testutils.TestServerURL+"/oauth2/token", bytes.NewBufferString(form.Encode()))
+	ts.Require().NoError(err)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := ts.client.Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	var decoded map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(body, &decoded), string(body))
+	return resp.StatusCode, decoded
+}
+
+func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRotatesAndRevokesRefreshFamily() {
+	initial := ts.authorizeWithPKCE()
+	initialAccess, err := testutils.DecodeJWT(initial.AccessToken)
+	ts.Require().NoError(err)
+	initialRefresh, err := testutils.DecodeJWT(initial.RefreshToken)
+	ts.Require().NoError(err)
+
+	sid, _ := initialAccess.Additional["sid"].(string)
+	tfid, _ := initialAccess.Additional["tfid"].(string)
+	consentID, _ := initialAccess.Additional["consent_id"].(string)
+	ts.Require().NotEmpty(sid, "offline access token must name its independent session")
+	ts.Require().NotEmpty(tfid, "offline access token must have an independent token family")
+	ts.Require().NotEmpty(consentID, "offline access token must bind the approved consent")
+	ts.Equal(sid, initialRefresh.Additional["sid"])
+	ts.Equal(tfid, initialRefresh.Additional["tfid"])
+	ts.Equal(consentID, initialRefresh.Additional["consent_id"])
+
+	status, rotated := ts.refresh(initial.RefreshToken)
+	ts.Require().Equal(http.StatusOK, status, "%v", rotated)
+	rotatedAccessToken, ok := rotated["access_token"].(string)
+	ts.Require().True(ok)
+	rotatedRefreshToken, ok := rotated["refresh_token"].(string)
+	ts.Require().True(ok)
+	ts.NotEqual(initial.RefreshToken, rotatedRefreshToken, "refresh grant must rotate the token")
+
+	rotatedAccess, err := testutils.DecodeJWT(rotatedAccessToken)
+	ts.Require().NoError(err)
+	rotatedRefresh, err := testutils.DecodeJWT(rotatedRefreshToken)
+	ts.Require().NoError(err)
+	ts.Equal(sid, rotatedAccess.Additional["sid"])
+	ts.Equal(tfid, rotatedAccess.Additional["tfid"])
+	ts.Equal(consentID, rotatedAccess.Additional["consent_id"])
+	ts.Equal(sid, rotatedRefresh.Additional["sid"])
+	ts.Equal(tfid, rotatedRefresh.Additional["tfid"])
+	ts.Equal(consentID, rotatedRefresh.Additional["consent_id"])
+
+	// Reusing the consumed token must fail and revoke the entire offline token family.
+	status, replay := ts.refresh(initial.RefreshToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "%v", replay)
+	ts.Equal("invalid_grant", replay["error"])
+	status, familyReplay := ts.refresh(rotatedRefreshToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "%v", familyReplay)
+	ts.Equal("invalid_grant", familyReplay["error"])
+}
