@@ -59,6 +59,7 @@ func TestApplyOfflineAccessPolicy(t *testing.T) {
 	}
 	tests := []struct {
 		name        string
+		inputScopes []string
 		app         *providers.OAuthClient
 		response    string
 		prompt      string
@@ -67,15 +68,18 @@ func TestApplyOfflineAccessPolicy(t *testing.T) {
 	}{
 		{name: "disallowed client", app: &providers.OAuthClient{GrantTypes: []providers.GrantType{providers.GrantTypeAuthorizationCode}}, response: "code", wantScopes: []string{"openid"}},
 		{name: "no authorization code", app: allowed, response: "id_token", wantScopes: []string{"openid"}},
-		{name: "missing openid scope", app: allowed, response: "code", wantScopes: []string{"offline_access"}},
+		{name: "missing openid scope", inputScopes: []string{oauth2const.ScopeOfflineAccess}, app: allowed, response: "code", wantScopes: []string{}},
 		{name: "silent request", app: allowed, response: "code", prompt: "none", wantScopes: []string{"openid"}, wantPrompt: "none"},
 		{name: "adds consent prompt", app: allowed, response: "code", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: oauth2const.PromptConsent},
 		{name: "preserves existing consent prompt", app: allowed, response: "code", prompt: "login consent", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: "login consent"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			gotScopes, gotPrompt := applyOfflineAccessPolicy(
-				[]string{"openid", oauth2const.ScopeOfflineAccess}, tc.app, tc.response, tc.prompt)
+			inputScopes := tc.inputScopes
+		if inputScopes == nil {
+			inputScopes = []string{"openid", oauth2const.ScopeOfflineAccess}
+		}
+		gotScopes, gotPrompt := applyOfflineAccessPolicy(inputScopes, tc.app, tc.response, tc.prompt)
 			assert.Equal(t, tc.wantScopes, gotScopes)
 			assert.Equal(t, tc.wantPrompt, gotPrompt)
 		})
