@@ -136,6 +136,10 @@ func (h configHandler) Validate(_ context.Context, incoming, _, _ any) error {
 		return fmt.Errorf("session.idleTimeoutSeconds must be longer than the activity refresh interval of %d "+
 			"seconds", int64(h.limits.activityRefresh/time.Second))
 	}
+	if t.OfflineIdle <= h.limits.activityRefresh {
+		return fmt.Errorf("session.offlineIdleTimeoutSeconds must be longer than the activity refresh interval of %d "+
+			"seconds", int64(h.limits.activityRefresh/time.Second))
+	}
 	return nil
 }
 
@@ -148,13 +152,13 @@ func (configHandler) Merge(readOnly, writable any) any {
 	return wr
 }
 
-// Default returns the built-in timeouts, each cut to the deployment's maximum for it. Sessions cut the
-// idle timeout to the absolute one when they apply the section, not here.
+// Default returns the built-in interactive and offline timeouts, each cut to the deployment's maximum. A
+// session cuts its idle timeout to its absolute lifetime when applying the section.
 func (h configHandler) Default() any {
 	return Config{
 		IdleTimeoutSeconds:     int64(min(defaultIdleTimeout, h.limits.maxIdle) / time.Second),
 		AbsoluteTimeoutSeconds: int64(min(defaultAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
-		OfflineIdleTimeoutSeconds: int64(min(defaultOfflineIdleTimeout, h.limits.maxIdle) / time.Second),
+		OfflineIdleTimeoutSeconds:     int64(min(defaultOfflineIdleTimeout, h.limits.maxIdle) / time.Second),
 		OfflineAbsoluteTimeoutSeconds: int64(min(defaultOfflineAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
 	}
 }
