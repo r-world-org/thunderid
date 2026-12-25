@@ -254,7 +254,7 @@ type CriteriaRevoker interface {
 
 // consentCriteriaRevoker permanently invalidates tokens carrying a withdrawn consent ID.
 type consentCriteriaRevoker interface {
-	RevokeConsentID(ctx context.Context, consentID string) error
+	RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error
 }
 
 // service is the store-backed implementation of Service.
@@ -878,7 +878,7 @@ func (s *service) TerminateByConsentID(ctx context.Context, consentID string) er
 	if !ok {
 		return fmt.Errorf("offline consent revocation is unavailable")
 	}
-	if err := revoker.RevokeConsentID(ctx, consentID); err != nil {
+	if err := revoker.RevokeConsentID(ctx, consentID, s.timeouts.current(ctx).OfflineAbsolute); err != nil {
 		return fmt.Errorf("failed to revoke tokens for withdrawn consent: %w", err)
 	}
 	store, ok := s.store.(consentSessionStore)
