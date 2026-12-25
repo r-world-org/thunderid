@@ -734,14 +734,28 @@ func (s *service) RecordActivity(ctx context.Context, sessionID string) error {
 	}
 	now := time.Now().UTC()
 	timeouts := s.timeouts.current(ctx)
+	sess, err := s.store.GetByID(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to load session activity target: %w", err)
+	}
+	if sess == nil {
+		return nil
+	}
+	idleTimeout, absoluteTimeout := timeouts.Idle, timeouts.Absolute
+	if sess.Type == TypeOffline {
+		idleTimeout, absoluteTimeout = timeouts.OfflineIdle, timeouts.OfflineAbsolute
+	}
+	if endedByExpiry(*sess, timeouts, now) {
+		return nil
+	}
 	if err := s.store.SlideIdleDeadline(ctx, sessionID, idleSlide{
 		now:             now,
-		idleExpiresAt:   now.Add(timeouts.Idle),
+		idleExpiresAt:   now.Add(idleTimeout),
 		refreshedBefore: now.Add(-timeouts.ActivityRefresh),
-		activeAfter:     now.Add(-timeouts.Idle),
-		createdAfter:    now.Add(-timeouts.Absolute),
+		activeAfter:     now.Add(-idleTimeout),
+		createdAfter:    now.Add(-absoluteTimeout),
 	}); err != nil {
-		return fmt.Errorf("failed to record SSO session activity: %w", err)
+		return fmt.Errorf("failed to record session activity: %w", err)
 	}
 	return nil
 }
@@ -1055,7 +1069,7 @@ func (s *service) RemoveParticipant(ctx context.Context, tokenFamilyID, appID st
 	r, err := s.removeFromSession(ctx, participant.SessionID, TerminationReasonGrantRevoked,
 		func(txCtx context.Context, sess Session) ([]Participant, bool, error) {
 			removed, delErr := s.store.DeleteParticipantByTokenFamily(txCtx, sess.SessionID, tokenFamilyID)
-			if delErr != nil || len(removed) == 0 || sess.Type != TypeDirect {
+			if delErr != nil || len(removed) == 0 || sess.Type != TypeDirect && sess.Type != TypeOffline {
 				return removed, false, delErr
 			}
 			remaining, listErr := s.store.ListBySessionID(txCtx, sess.SessionID)
