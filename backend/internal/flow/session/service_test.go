@@ -71,6 +71,16 @@ func (suite *ServiceTestSuite) TearDownTest() {
 // serviceMocks bundles the generated mocks a service test wires together. The one
 // store mock backs every persistence operation (sessions, contexts, participants) since the service
 // depends on the single sessionStore interface.
+type consentSessionStoreAdapter struct {
+	sessionStore
+	sessions []Session
+	err      error
+}
+
+func (a consentSessionStoreAdapter) ListByConsentID(context.Context, string) ([]Session, error) {
+	return a.sessions, a.err
+}
+
 type serviceMocks struct {
 	store       *sessionStoreMock
 	tx          *transactionmock.TransactionerMock
@@ -1447,6 +1457,27 @@ func (suite *ServiceTestSuite) TestTerminate_RevokesAndNotifiesAParticipantThatJ
 // Subject-wide termination deletes sessions without enumerating token families: the caller's subject
 // criterion already covers them, so a per-application revocation here would only add redundant rows.
 // The pairing is enforced at flow-creation time, not here.
+func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOfflineSessions() {
+	svc, m := suite.newService()
+	revoker := NewCriteriaRevokerMock(suite.T())
+	svc.criteriaRevoker = revoker
+	offline := Session{SessionID: "offline-1", Type: TypeOffline, SubjectID: "user-1"}
+	svc.store = consentSessionStoreAdapter{sessionStore: m.store, sessions: []Session{offline}}
+	runTx(m)
+	expectLocked(m, offline)
+	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Return(true, nil)
+	m.store.EXPECT().Delete(mock.Anything, "offline-1").Return(nil)
+	m.store.EXPECT().DeleteBySessionID(mock.Anything, "offline-1").Return([]Participant{
+		{SessionID: "offline-1", AppID: "app-1", TokenFamilyID: "tfid-offline"},
+	}, nil)
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-offline").Return(nil).Once()
+
+	err := svc.TerminateByConsentID(context.Background(), "consent-1")
+
+	suite.Require().NoError(err)
+	revoker.AssertExpectations(suite.T())
+}
+
 func (suite *ServiceTestSuite) TestTerminateBySubject_DeletesAllSessionsInOneTransaction() {
 	m := &serviceMocks{
 		store: newSessionStoreMock(suite.T()),
