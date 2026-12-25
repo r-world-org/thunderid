@@ -248,7 +248,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		if h.enforcementService == nil {
 			return nil, &model.ErrorResponse{Error: constants.ErrorServerError, ErrorDescription: "Offline grant revocation enforcement is unavailable"}
 		}
-		if revokeErr := h.enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}}}); revokeErr != nil {
+		if revokeErr := h.enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}}}); revokeErr != nil {
 			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline consent has been withdrawn"}
 		}
 		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" || authCode.ConsentID == "" || h.ssoSession == nil {
@@ -284,7 +284,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		sessionDeadline, live, deadlineErr = h.ssoSession.AbsoluteDeadline(ctx, sessionID, time.Now().UTC())
 		if deadlineErr == nil && live {
 			deadlineErr = h.enforcementService.EnsureNotRevoked(ctx,
-				revocation.RevocationIdentity{Criteria: []revocation.Criterion{
+				revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{
 					{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID},
 				}})
 		}
