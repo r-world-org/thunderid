@@ -491,6 +491,12 @@ func (a *authAssertExecutor) generateAuthAssertion(ctx *providers.NodeContext,
 		common.RuntimeKeyOfflineAccessConsentID); consentID != "" {
 		jwtClaims[oauth2const.ClaimConsentID] = consentID
 	}
+	if consentExpiry := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessConsentExpiresAt); consentExpiry != "" {
+		if expiry, parseErr := strconv.ParseInt(consentExpiry, 10, 64); parseErr == nil && expiry > 0 {
+			jwtClaims[oauth2const.ClaimConsentExpiry] = expiry
+		}
+	}
 
 	addCorrelationClaim(jwtClaims, ctx.ExecutionID)
 
