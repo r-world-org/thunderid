@@ -94,6 +94,13 @@ func (s *ConfigTestSuite) TestValidate_TimeoutsWithinTheDeploymentMaximums() {
 	s.Require().Error(handler.Validate(ctx, Config{AbsoluteTimeoutSeconds: 28801}, nil, nil))
 }
 
+func (s *ConfigTestSuite) TestValidate_OfflineIdleIsLongerThanActivityRefreshInterval() {
+	s.Require().Error(s.validate(Config{OfflineIdleTimeoutSeconds: 60}))
+	s.Require().NoError(s.validate(Config{OfflineIdleTimeoutSeconds: 61}))
+	s.Require().Error(s.validate(Config{OfflineAbsoluteTimeoutSeconds: 60}),
+		"the default offline idle timeout is cut to the offline absolute timeout")
+}
+
 func (s *ConfigTestSuite) TestValidate_OverflowingSecondsRejected() {
 	// A second value beyond what a time.Duration can hold would wrap negative; it must be rejected
 	// rather than slip past the invariant check.
