@@ -85,6 +85,7 @@ CREATE INDEX idx_session_absolute_expires_at ON "SESSION" (ABSOLUTE_EXPIRES_AT);
 
 -- Index for subject lookups on SESSION, used to list a subject's sessions and to end them all.
 CREATE INDEX idx_session_subject ON "SESSION" (DEPLOYMENT_ID, SUBJECT_ID);
+CREATE INDEX idx_session_consent_id ON "SESSION" (json_extract(PROPERTIES, '$.consentId')) WHERE TYPE = 'OFFLINE';
 
 -- Table to store the durable session context for an SSO session, one row per checkpoint.
 CREATE TABLE "SSO_SESSION_CONTEXT" (
