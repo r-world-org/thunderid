@@ -370,9 +370,14 @@ func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRota
 		"/sessions?userId="+url.QueryEscape(ts.userID), &afterLogout)
 	ts.Require().NoError(listErr)
 	ts.Require().Equal(http.StatusOK, status, raw)
-	ts.Require().NotEmpty(afterLogout.Sessions)
-	ts.Equal(sid, afterLogout.Sessions[0].ID, "interactive logout must leave the offline session alive")
-	ts.Equal("OFFLINE", afterLogout.Sessions[0].Type)
+	var offlineStillListed bool
+	for _, listed := range afterLogout.Sessions {
+		if listed.ID == sid && listed.Type == "OFFLINE" {
+			offlineStillListed = true
+		}
+		ts.NotEqual(originSessionID, listed.ID, "the interactive SSO session must be gone")
+	}
+	ts.True(offlineStillListed, "interactive logout must leave the independent offline session alive")
 
 	status, rotated := ts.refresh(initial.RefreshToken)
 	ts.Require().Equal(http.StatusOK, status, "%v", rotated)
