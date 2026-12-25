@@ -525,6 +525,14 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 	refreshToken, err := h.tokenBuilder.BuildRefreshToken(ctx, tokenCtx)
 	if err != nil {
 		logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RefreshTokenGrantHandler"))
+		if tokenResponse.SessionID != "" && h.ssoSession != nil {
+			if terminator, ok := any(h.ssoSession).(session.OfflineSessionTerminator); ok {
+				if cleanupErr := terminator.TerminateOffline(ctx, tokenResponse.SessionID); cleanupErr != nil {
+					logger.Error(ctx, "Failed to clean up offline session after refresh-token issuance failure",
+						log.Error(cleanupErr))
+				}
+			}
+		}
 		return tokenBuildErrorResponse(ctx, logger, err, "Failed to generate refresh token")
 	}
 
