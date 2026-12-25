@@ -195,6 +195,7 @@ func (tv *tokenValidator) ValidateRefreshToken(
 	jti, _ := extractStringClaim(claims, "jti")
 	tokenFamilyID, _ := extractStringClaim(claims, constants.ClaimTokenFamilyID)
 	sessionID, _ := extractStringClaim(claims, constants.ClaimSessionID)
+	consentID, _ := extractStringClaim(claims, constants.ClaimConsentID)
 	ouID, _ := extractStringClaim(claims, constants.ClaimAccessTokenOUID)
 	authTime, _ := extractInt64Claim(claims, constants.ClaimAuthTime)
 
@@ -248,6 +249,7 @@ func (tv *tokenValidator) ValidateRefreshToken(
 		Exp:                  exp,
 		TokenFamilyID:        tokenFamilyID,
 		SessionID:            sessionID,
+		ConsentID:            consentID,
 		AuthorizationDetails: authorizationDetails,
 		OUID:                 ouID,
 		AuthTime:             authTime,
@@ -987,6 +989,9 @@ func (tv *tokenValidator) ensureNotRevoked(ctx context.Context, claims map[strin
 func revocationIdentity(claims map[string]interface{}, jti, tokenFamilyID string) (
 	revocation.RevocationIdentity, error) {
 	criteria := make([]revocation.Criterion, 0, 3)
+	if consentID, _ := extractStringClaim(claims, constants.ClaimConsentID); consentID != "" {
+		criteria = append(criteria, revocation.Criterion{Type: revocation.CriterionTypeConsent, Value: consentID})
+	}
 	if tokenFamilyID != "" {
 		criteria = append(criteria,
 			revocation.Criterion{Type: revocation.CriterionTypeTokenFamily, Value: tokenFamilyID})
