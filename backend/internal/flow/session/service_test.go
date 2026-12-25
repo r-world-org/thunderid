@@ -73,11 +73,18 @@ func (suite *ServiceTestSuite) TearDownTest() {
 // depends on the single sessionStore interface.
 type consentCriteriaRevokerAdapter struct {
 	CriteriaRevoker
-	revokeConsent func(context.Context, string, time.Duration) error
+	revokeConsent          func(context.Context, string, time.Duration) error
+	revokeConsentPermanent func(context.Context, string, time.Duration) error
 }
 
 func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error {
 	return a.revokeConsent(ctx, consentID, tokenLifetime)
+}
+
+func (a consentCriteriaRevokerAdapter) RevokeConsentIDPermanently(
+	ctx context.Context, consentID string, tokenLifetime time.Duration,
+) error {
+	return a.revokeConsentPermanent(ctx, consentID, tokenLifetime)
 }
 
 type consentSessionStoreAdapter struct {
@@ -1495,6 +1502,38 @@ func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOffline
 
 	suite.Require().NoError(err)
 	suite.True(consentRevoked, "consent-wide token revocation must precede session deletion")
+	revoker.AssertExpectations(suite.T())
+}
+
+func (suite *ServiceTestSuite) TestTerminateByConsentIDPermanently_UsesTerminalRevocation() {
+	svc, m := suite.newService()
+	revoker := NewCriteriaRevokerMock(suite.T())
+	permanentlyRevoked := false
+	svc.criteriaRevoker = consentCriteriaRevokerAdapter{
+		CriteriaRevoker: revoker,
+		revokeConsentPermanent: func(_ context.Context, consentID string, tokenLifetime time.Duration) error {
+			suite.Equal("consent-1", consentID)
+			suite.Equal(90*24*time.Hour, tokenLifetime)
+			permanentlyRevoked = true
+			return nil
+		},
+	}
+	offline := Session{SessionID: "offline-1", Type: TypeOffline, SubjectID: "user-1"}
+	svc.store = consentSessionStoreAdapter{sessionStore: m.store, sessions: []Session{offline}}
+	runTx(m)
+	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Run(func(mock.Arguments) {
+		suite.True(permanentlyRevoked, "terminal consent revocation must precede session deletion")
+	}).Return(true, nil)
+	m.store.EXPECT().Delete(mock.Anything, "offline-1").Return(nil)
+	m.store.EXPECT().DeleteBySessionID(mock.Anything, "offline-1").Return([]Participant{
+		{SessionID: "offline-1", AppID: "app-1", TokenFamilyID: "tfid-offline"},
+	}, nil)
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-offline").Return(nil).Once()
+
+	err := svc.TerminateByConsentIDPermanently(context.Background(), "consent-1")
+
+	suite.Require().NoError(err)
+	suite.True(permanentlyRevoked)
 	revoker.AssertExpectations(suite.T())
 }
 
