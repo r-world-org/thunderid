@@ -1481,7 +1481,9 @@ func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOffline
 	offline := Session{SessionID: "offline-1", Type: TypeOffline, SubjectID: "user-1"}
 	svc.store = consentSessionStoreAdapter{sessionStore: m.store, sessions: []Session{offline}}
 	runTx(m)
-	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Return(true, nil)
+	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Run(func(context.Context, string) {
+		suite.True(consentRevoked, "consent-wide token revocation must precede session deletion")
+	}).Return(true, nil)
 	m.store.EXPECT().Delete(mock.Anything, "offline-1").Return(nil)
 	m.store.EXPECT().DeleteBySessionID(mock.Anything, "offline-1").Return([]Participant{
 		{SessionID: "offline-1", AppID: "app-1", TokenFamilyID: "tfid-offline"},
