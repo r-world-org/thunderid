@@ -55,6 +55,7 @@ func (c *SecurityContext) revocationIdentity() RevocationIdentity {
 		JTI:           c.revocationID,
 		TokenFamilyID: c.tokenFamilyID,
 		ConsentID:     c.revocationConsentID,
+		ConsentID:     c.revocationConsentID,
 		Subject:       c.revocationSubject,
 		AppKey:        c.revocationAppKey,
 		Audiences:     c.revocationAudiences,
