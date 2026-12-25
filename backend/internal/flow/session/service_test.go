@@ -2719,6 +2719,51 @@ func (suite *ServiceTestSuite) TestCreateOffline_RecordsIndependentSessionAndPar
 	suite.Equal("tfid-offline", recorded.TokenFamilyID)
 }
 
+func (suite *ServiceTestSuite) TestCreateOffline_CapsSessionAtConsentExpiry() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeouts(suite.T())
+	runTx(m)
+	now := time.Now().UTC()
+	consentExpiry := now.Add(48 * time.Hour)
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
+		State: StateActive, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+	var created Session
+	m.store.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, sess Session) (bool, error) { created = sess; return true, nil })
+	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("tfid-offline", nil)
+
+	in := offlineInput()
+	in.ConsentExpiry = consentExpiry
+	err := svc.CreateOffline(context.Background(), in)
+
+	suite.Require().NoError(err)
+	suite.WithinDuration(consentExpiry, created.AbsoluteExpiresAt, time.Second)
+	suite.True(created.IdleExpiresAt.Before(created.AbsoluteExpiresAt) ||
+		created.IdleExpiresAt.Equal(created.AbsoluteExpiresAt))
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_RejectsExpiredConsent() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeouts(suite.T())
+	runTx(m)
+	now := time.Now().UTC()
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
+		State: StateActive, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+
+	in := offlineInput()
+	in.ConsentExpiry = now.Add(-time.Second)
+	err := svc.CreateOffline(context.Background(), in)
+
+	suite.Error(err)
+	m.store.AssertNotCalled(suite.T(), "Create", mock.Anything, mock.Anything)
+}
+
 func (suite *ServiceTestSuite) TestCreateOffline_RefusesNonInteractiveOrigin() {
 	svc, m := suite.newService()
 	svc.timeouts = readTimeouts(suite.T())
