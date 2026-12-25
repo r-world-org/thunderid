@@ -280,7 +280,9 @@ const (
 	RuntimeKeyConsentSessionToken = "consent_session_token"
 	// RuntimeKeyOfflineAccessRequested marks an authorization-code request that needs explicit offline grant consent.
 	RuntimeKeyOfflineAccessRequested = "offline_access_requested"
-	// RuntimeKeyOfflineAccessConsentApproved is set only by a successful Consent executor decision.
+	// RuntimeKeyOfflineAccessConsentDecided is set after an explicit offline_access consent decision, including denial.
+	RuntimeKeyOfflineAccessConsentDecided = "offline_access_consent_decided"
+	// RuntimeKeyOfflineAccessConsentApproved is set only when the explicit offline_access decision approves the grant.
 	RuntimeKeyOfflineAccessConsentApproved = "offline_access_consent_approved"
 	// ProviderMetadataOfflineAccessRequested exposes the offline consent requirement to the consent provider.
 	ProviderMetadataOfflineAccessRequested = "provider_ext_offline_access_requested"

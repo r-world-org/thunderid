@@ -137,8 +137,18 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.TokenRequest,
 	oauthApp *providers.OAuthClient, authCode *authz.AuthorizationCode, grantType providers.GrantType,
 	logger *log.Logger) (*model.TokenResponseDTO, *model.ErrorResponse) {
-	// Parse authorized scopes
+	// Parse authorized scopes. offline_access is an optional OIDC permission: the authorization
+	// code retains the original request scope, while ConsentID records whether the user approved it.
+	// A missing consent ID therefore means an explicit denial (the flow refuses an undecided prompt).
 	authorizedScopes := tokenservice.ParseScopes(authCode.Scopes)
+	offlineAccessRequested := grantType == providers.GrantTypeAuthorizationCode &&
+		slices.Contains(authorizedScopes, constants.ScopeOfflineAccess)
+	offlineAccessDenied := offlineAccessRequested && authCode.ConsentID == ""
+	if offlineAccessDenied {
+		authorizedScopes = slices.DeleteFunc(authorizedScopes, func(scope string) bool {
+			return scope == constants.ScopeOfflineAccess
+		})
+	}
 
 	// Get user attributes from attribute cache
 	attrs := make(map[string]interface{})
@@ -274,7 +284,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
 			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
 			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: tokenFamilyID,
-			ConsentID: authCode.ConsentID,
+			ConsentID:     authCode.ConsentID,
 			ConsentExpiry: authCode.ConsentExpiry,
 		}); createErr != nil {
 			return nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
@@ -347,6 +357,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		SessionID:                       sessionID,
 		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: refreshableDetails,
+		SuppressRefreshToken:            offlineAccessDenied,
 	}
 
 	// Generate ID token if 'openid' scope is present

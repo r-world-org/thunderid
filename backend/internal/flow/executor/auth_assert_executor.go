@@ -130,8 +130,8 @@ func (a *authAssertExecutor) Execute(ctx *providers.NodeContext) (*providers.Exe
 		if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
 			common.RuntimeKeyOfflineAccessRequested) == "true" &&
 			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-				common.RuntimeKeyOfflineAccessConsentApproved) != "true" {
-			logger.Debug(ctx.Context, "Refusing offline access without an explicit consent decision")
+				common.RuntimeKeyOfflineAccessConsentDecided) != "true" {
+			logger.Debug(ctx.Context, "Refusing authorization completion without an explicit offline_access consent decision")
 			execResp.Status = providers.ExecFailure
 			execResp.Error = &ErrConsentDenied
 			return execResp, nil

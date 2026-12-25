@@ -606,11 +606,32 @@ func (e *consentExecutor) setConsentRuntimeData(execResp *providers.ExecutorResp
 
 	consentedPerms := collectApprovedElementsByPurposeName(consent, buildPermissionsPurposeName(appID))
 	execResp.RuntimeData[common.RuntimeKeyConsentedPermissions] = strings.Join(consentedPerms, " ")
-	if slices.Contains(consentedPerms, "offline_access") {
-		execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
-		execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
-		if consent.ValidityTime > 0 {
-			execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(consent.ValidityTime, 10)
+
+	// The user may explicitly deny the optional offline_access permission while still approving
+	// the interactive authorization. Preserve that distinction from a missing consent decision:
+	// AuthAssert must reject an undecided prompt, but a recorded denial may continue without an
+	// OFFLINE session or refresh token.
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentDecided)
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentApproved)
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentID)
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentExpiresAt)
+	for _, purpose := range consent.Purposes {
+		if purpose.Name != buildPermissionsPurposeName(appID) {
+			continue
+		}
+		for _, element := range purpose.Elements {
+			if element.Name != "offline_access" {
+				continue
+			}
+			execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentDecided] = "true"
+			if element.IsUserApproved {
+				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
+				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
+				if consent.ValidityTime > 0 {
+					execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(consent.ValidityTime, 10)
+				}
+			}
+			return
 		}
 	}
 }
