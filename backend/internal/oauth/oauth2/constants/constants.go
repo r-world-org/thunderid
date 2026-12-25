@@ -354,6 +354,8 @@ const (
 	// ClaimSessionID is the OIDC sid claim the id of the SSO session an authentication belongs to. Carried by ID and
 	// refresh tokens, never by access tokens, and omitted when no session was established.
 	ClaimSessionID string = "sid"
+	// ClaimConsentID carries the persisted consent record ID on the internal flow assertion only.
+	ClaimConsentID string = "consent_id"
 	// ClaimCorrelationID carries the login flow's execution id on the flow assertion so the
 	// authorization code, and in turn the token issuance events, report the same correlation
 	// identifier as the flow's own observability events. Observability-only: it rides the internal
