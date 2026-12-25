@@ -48,6 +48,10 @@ type OfflineSessionCreator interface {
 
 // OfflineSessionTerminator discards an offline session whose token issuance did not complete. It revokes
 // the participant's family and deletes the session atomically through the existing termination path.
+type consentSessionStore interface {
+	ListByConsentID(ctx context.Context, consentID string) ([]Session, error)
+}
+
 type OfflineSessionTerminator interface {
 	TerminateOffline(ctx context.Context, sessionID string) error
 }
@@ -865,7 +869,11 @@ func (s *service) TerminateByConsentID(ctx context.Context, consentID string) er
 	if consentID == "" {
 		return nil
 	}
-	sessions, err := s.store.ListByConsentID(ctx, consentID)
+	store, ok := s.store.(consentSessionStore)
+	if !ok {
+		return fmt.Errorf("offline consent session lookup is unavailable")
+	}
+	sessions, err := store.ListByConsentID(ctx, consentID)
 	if err != nil {
 		return fmt.Errorf("failed to list offline sessions by consent: %w", err)
 	}
