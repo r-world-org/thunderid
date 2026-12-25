@@ -657,6 +657,12 @@ func (suite *OAuth2UtilsTestSuite) TestSeparateOIDCAndNonOIDCScopes() {
 			expectedNonOIDC: nil, // Function returns nil for empty slice
 		},
 		{
+			name:            "OfflineAccessIsOIDC",
+			scopes:          "openid offline_access",
+			expectedOIDC:    []string{"openid", constants.ScopeOfflineAccess},
+			expectedNonOIDC: nil,
+		},
+		{
 			name:            "SingleNonOIDCScope",
 			scopes:          "custom_scope",
 			expectedOIDC:    nil, // Function returns nil for empty slice
