@@ -40,6 +40,12 @@ import (
 // Service is the SSO session capability. It wraps every session-store operation so callers (the
 // flow executors) depend only on this interface and never touch the stores directly. Construct it
 // with Initialize.
+// OfflineSessionCreator creates a separately consented offline session through the existing session service.
+// It is kept separate from Service so existing callers and mocks need not depend on offline grant issuance.
+type OfflineSessionCreator interface {
+	CreateOffline(ctx context.Context, in CreateOfflineInput) error
+}
+
 type Service interface {
 	// Resolve returns the live session for the given flow, or nil when none applies: no or expired
 	// session, a session from a different flow, or one established at an incompatible flow version.
@@ -177,6 +183,17 @@ type SaveCheckpointInput struct {
 }
 
 // CreateDirectInput carries what recording a direct session needs.
+// CreateOfflineInput carries the authorization-code grant facts needed to establish an OFFLINE session.
+type CreateOfflineInput struct {
+	SessionID       string
+	OriginSessionID string
+	SubjectID       string
+	SubjectCategory providers.EntityCategory
+	AppID           string
+	TokenFamilyID   string
+	ClientInfo      ClientInfo
+}
+
 type CreateDirectInput struct {
 	// SessionID is the id the login's assertion carries as sid.
 	SessionID string
@@ -435,6 +452,64 @@ func (s *service) CreateDirect(ctx context.Context, in CreateDirectInput) error 
 
 	s.auditCreation(ctx, sess, in.SubjectCategory, participant)
 	s.logger.Debug(ctx, "Recorded direct session", log.String("flowID", in.FlowID))
+	return nil
+}
+
+// CreateOffline establishes an independent offline grant session while the interactive origin is still live.
+// The origin row is locked for the whole transaction, so a concurrent sign-out either commits first and refuses
+// this grant, or waits until the offline session and its revocable participant have been persisted.
+func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) error {
+	if in.SessionID == "" || in.OriginSessionID == "" || in.SubjectID == "" || in.AppID == "" ||
+		in.TokenFamilyID == "" {
+		return fmt.Errorf("offline session requires session, origin, subject, application and token-family ids")
+	}
+
+	participantOU, err := s.participantOU(ctx, in.SubjectID, participantOUID(ctx))
+	if err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	timeouts := s.timeouts.current(ctx)
+	var created Session
+	participant := Participant{
+		SessionID:     in.SessionID,
+		AppID:         in.AppID,
+		OUID:          participantOU,
+		TokenFamilyID: in.TokenFamilyID,
+		FirstJoinedAt: now,
+		LastActiveAt:  now,
+	}
+	if err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		origin, lockErr := s.store.LockSessionForDelete(txCtx, in.OriginSessionID)
+		if lockErr != nil {
+			return fmt.Errorf("failed to lock offline grant origin session: %w", lockErr)
+		}
+		if origin == nil || origin.SubjectID != in.SubjectID ||
+			(origin.Type != TypeSSO && origin.Type != TypeDirect) ||
+			endedByExpiry(*origin, timeouts, now) {
+			return fmt.Errorf("offline grant origin session is not a live interactive session for this subject")
+		}
+
+		created = s.newSession(ctx, TypeOffline, in.SessionID, in.SubjectID, origin.FlowID,
+			origin.FlowVersion, in.ClientInfo, now)
+		created.OriginSessionID = origin.SessionID
+		created.IdleExpiresAt = now.Add(timeouts.OfflineIdle)
+		created.AbsoluteExpiresAt = now.Add(timeouts.OfflineAbsolute)
+
+		if inserted, createErr := s.store.Create(txCtx, created); createErr != nil {
+			return createErr
+		} else if !inserted {
+			return fmt.Errorf("offline session id already exists")
+		}
+		_, recordErr := s.recordParticipant(txCtx, participant)
+		return recordErr
+	}); err != nil {
+		return fmt.Errorf("failed to create offline session: %w", err)
+	}
+
+	s.auditCreation(ctx, created, in.SubjectCategory, participant)
+	s.logger.Debug(ctx, "Recorded offline session", log.String("originSessionID", in.OriginSessionID))
 	return nil
 }
 
