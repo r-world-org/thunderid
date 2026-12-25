@@ -71,7 +71,8 @@ func applyOfflineAccessPolicy(scopes []string, app *providers.OAuthClient, respo
 	codeResponse := slices.Contains(strings.Fields(responseType), "code")
 	promptValues := strings.Fields(prompt)
 	if app == nil || !app.AllowOfflineAccess || !app.IsAllowedGrantType(providers.GrantTypeAuthorizationCode) ||
-		!codeResponse || slices.Contains(promptValues, oauth2const.PromptNone) {
+		!slices.Contains(scopes, oauth2const.ScopeOpenID) || !codeResponse ||
+		slices.Contains(promptValues, oauth2const.PromptNone) {
 		return slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool {
 			return scope == oauth2const.ScopeOfflineAccess
 		}), prompt
