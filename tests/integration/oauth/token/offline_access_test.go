@@ -174,6 +174,7 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 	ts.Require().True(ok && len(inbound) == 1, "unexpected inboundAuthConfig: %s", string(readBody))
 	oauthConfig := inbound[0].(map[string]interface{})["config"].(map[string]interface{})
 	ts.Require().Equal(true, oauthConfig["allowOfflineAccess"], "offline access must be enabled on this client")
+	ts.Require().Equal(offlineAccessClientID, oauthConfig["clientId"], "authorization must use the same registered client")
 	configuredScopes, _ := oauthConfig["scopes"].([]interface{})
 	ts.Require().Contains(configuredScopes, "offline_access", "offline_access must be in the client's allowed scopes")
 
