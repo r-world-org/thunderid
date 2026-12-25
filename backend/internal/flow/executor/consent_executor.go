@@ -461,7 +461,7 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 
 	// A one-time consent is deliberately not a durable authorization for background access.
 	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyOfflineAccessRequested) == "true" && consentRecord.Properties.OneTime {
+		common.RuntimeKeyOfflineAccessRequested) == "true" && decisions.OneTime {
 		logger.Debug(ctx.Context, "Offline access cannot be granted from a one-time consent decision")
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrConsentDenied
