@@ -38,7 +38,11 @@ var offlineAccessAuthFlow = testutils.Flow{
 	FlowType: "AUTHENTICATION",
 	Handle:   "auth_flow_offline_access_pkce_test",
 	Nodes: []map[string]interface{}{
-		{"id": "start", "type": "START", "onSuccess": "prompt_credentials"},
+		{"id": "start", "type": "START", "onSuccess": "sso_check"},
+		{"id": "sso_check", "type": "TASK_EXECUTION",
+			"executor": map[string]interface{}{"name": "SSOCheckExecutor"},
+			"properties": map[string]interface{}{"checkpointRef": "session_main"},
+			"onSuccess": "session_main", "onFailure": "prompt_credentials"},
 		{"id": "prompt_credentials", "type": "PROMPT", "prompts": []map[string]interface{}{
 			{"inputs": []map[string]interface{}{
 				{"ref": "input_001", "identifier": "username", "type": "TEXT_INPUT", "required": true},
