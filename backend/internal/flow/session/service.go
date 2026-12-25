@@ -202,6 +202,7 @@ type CreateOfflineInput struct {
 	AppID           string
 	TokenFamilyID   string
 	ConsentID       string
+	ConsentExpiry   time.Time
 	ClientInfo      ClientInfo
 }
 
@@ -511,8 +512,19 @@ func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) erro
 			origin.FlowVersion, in.ClientInfo, now)
 		created.OriginSessionID = origin.SessionID
 		created.Properties.ConsentID = in.ConsentID
-		created.IdleExpiresAt = now.Add(timeouts.OfflineIdle)
 		created.AbsoluteExpiresAt = now.Add(timeouts.OfflineAbsolute)
+		if !in.ConsentExpiry.IsZero() {
+			if !in.ConsentExpiry.After(now) {
+				return fmt.Errorf("offline grant consent has expired")
+			}
+			if in.ConsentExpiry.Before(created.AbsoluteExpiresAt) {
+				created.AbsoluteExpiresAt = in.ConsentExpiry
+			}
+		}
+		created.IdleExpiresAt = now.Add(timeouts.OfflineIdle)
+		if created.IdleExpiresAt.After(created.AbsoluteExpiresAt) {
+			created.IdleExpiresAt = created.AbsoluteExpiresAt
+		}
 
 		if inserted, createErr := s.store.Create(txCtx, created); createErr != nil {
 			return createErr
