@@ -358,6 +358,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			OAuthApp:        oauthApp,
 			ClaimsRequest:   refreshTokenClaims.ClaimsRequest,
 			SessionID:       binding.SessionID,
+			ConsentID:       refreshTokenClaims.ConsentID,
 			SubjectEntityID: accessToken.SubjectID,
 		})
 		if idErr != nil {
