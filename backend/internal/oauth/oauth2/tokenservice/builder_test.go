@@ -3437,6 +3437,7 @@ func (suite *TokenBuilderTestSuite) TestBuildIDToken_BuilderOwnedClaims_NotSuppl
 		AuthTime:       1700000000,
 		Nonce:          "real-nonce",
 		SessionID:      testSessionID,
+		ConsentID:      "consent-123",
 	}
 
 	suite.mockJWTService.On("GenerateJWTAt",
@@ -3449,7 +3450,7 @@ func (suite *TokenBuilderTestSuite) TestBuildIDToken_BuilderOwnedClaims_NotSuppl
 			}
 			_, hasACR := claims["acr"]
 			return claims["auth_time"] == int64(1700000000) && claims[constants.RequestParamNonce] == "real-nonce" &&
-				claims[constants.ClaimSessionID] == testSessionID && !hasACR &&
+				claims[constants.ClaimSessionID] == testSessionID && claims[constants.ClaimConsentID] == "consent-123" && !hasACR &&
 				claims["email"] == "real@example.com"
 		}), mock.Anything, mock.Anything,
 	).Return(testIDToken, time.Now().Unix(), nil)
