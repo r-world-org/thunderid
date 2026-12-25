@@ -669,6 +669,7 @@ func (tb *tokenBuilder) BuildRefreshToken(
 		Subject:       tokenCtx.AccessTokenSubject,
 		Audiences:     []string{tokenConfig.Issuer},
 		ClaimsLocales: tokenCtx.ClaimsLocales,
+		ConsentID:     tokenCtx.ConsentID,
 	}
 
 	claims["aud"] = tokenConfig.Issuer
@@ -740,9 +741,6 @@ func (tb *tokenBuilder) buildRefreshTokenClaims(ctx *RefreshTokenBuildContext) (
 
 	if ctx.SessionID != "" {
 		claims[constants.ClaimSessionID] = ctx.SessionID
-	}
-	if ctx.ConsentID != "" {
-		claims[constants.ClaimConsentID] = ctx.ConsentID
 	}
 	if ctx.ConsentID != "" {
 		claims[constants.ClaimConsentID] = ctx.ConsentID
@@ -965,6 +963,9 @@ func (tb *tokenBuilder) buildIDTokenClaims(ctx *IDTokenBuildContext) map[string]
 
 	if ctx.SessionID != "" {
 		claims[constants.ClaimSessionID] = ctx.SessionID
+	}
+	if ctx.ConsentID != "" {
+		claims[constants.ClaimConsentID] = ctx.ConsentID
 	}
 
 	userAttributes := ctx.UserAttributes
