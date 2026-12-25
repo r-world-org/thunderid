@@ -1448,6 +1448,10 @@ func decodeAttributesFromAssertion(assertion string) (assertionClaims, time.Time
 		claims.grantedAuthorizationDetails = granted
 	}
 
+	if v, ok := payload[oauth2const.ClaimConsentID].(string); ok {
+		claims.consentID = v
+	}
+
 	if v, ok := payload[oauth2const.ClaimAuthorizationRequestID]; ok {
 		strValue, ok := v.(string)
 		if !ok {
@@ -1540,6 +1544,7 @@ func createAuthorizationCode(
 		SubjectID:           claims.subjectID,
 		SubjectCategory:     claims.subjectCategory,
 		SessionID:           binding.SessionID,
+		ConsentID:           claims.consentID,
 	}, nil
 }
 
