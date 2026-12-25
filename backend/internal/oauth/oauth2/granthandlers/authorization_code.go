@@ -361,6 +361,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 			CompletedACR:    authCode.CompletedACR,
 			SessionID:       sessionID,
 			ConsentID:       authCode.ConsentID,
+			SessionDeadline: sessionDeadline,
 			SubjectEntityID: accessToken.SubjectID,
 		})
 		if err != nil {
