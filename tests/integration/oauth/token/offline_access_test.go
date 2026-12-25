@@ -305,6 +305,8 @@ func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRota
 	rotatedRefreshToken, ok := rotated["refresh_token"].(string)
 	ts.Require().True(ok)
 	ts.NotEqual(initial.RefreshToken, rotatedRefreshToken, "refresh grant must rotate the token")
+	rotatedIDToken, ok := rotated["id_token"].(string)
+	ts.Require().True(ok, "openid refresh must return an ID token")
 
 	rotatedAccess, err := testutils.DecodeJWT(rotatedAccessToken)
 	ts.Require().NoError(err)
@@ -316,6 +318,10 @@ func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRota
 	ts.Equal(sid, rotatedRefresh.Additional["sid"])
 	ts.Equal(tfid, rotatedRefresh.Additional["tfid"])
 	ts.Equal(consentID, rotatedRefresh.Additional["consent_id"])
+	rotatedID, err := testutils.DecodeJWT(rotatedIDToken)
+	ts.Require().NoError(err)
+	ts.Equal(sid, rotatedID.Additional["sid"])
+	ts.Equal(consentID, rotatedID.Additional["consent_id"])
 
 	// Reusing the consumed token must fail and revoke the entire offline token family.
 	status, replay := ts.refresh(initial.RefreshToken)
