@@ -51,7 +51,10 @@ var offlineAccessAuthFlow = testutils.Flow{
 				{"ref": "input_001", "identifier": "username", "type": "TEXT_INPUT", "required": true},
 				{"ref": "input_002", "identifier": "password", "type": "PASSWORD_INPUT", "required": true},
 			},
-		}, "onSuccess": "authorization_check", "onIncomplete": "prompt_credentials"},
+		}, "onSuccess": "session_main", "onIncomplete": "prompt_credentials"},
+		{"id": "session_main", "type": "TASK_EXECUTION",
+			"executor": map[string]interface{}{"name": "SessionExecutor"},
+			"onSuccess": "authorization_check"},
 		{"id": "authorization_check", "type": "TASK_EXECUTION",
 			"executor": map[string]interface{}{"name": "AuthorizationExecutor"}, "onSuccess": "consent_check"},
 		{"id": "consent_check", "type": "TASK_EXECUTION", "executor": map[string]interface{}{
