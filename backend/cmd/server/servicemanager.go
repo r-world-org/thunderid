@@ -862,6 +862,24 @@ func (a sessionCriteriaRevoker) RevokeConsentID(ctx context.Context, consentID s
 	return nil
 }
 
+func (a sessionCriteriaRevoker) RevokeConsentIDPermanently(
+	ctx context.Context, consentID string, tokenLifetime time.Duration,
+) error {
+	if consentID == "" {
+		return nil
+	}
+	svcErr := a.revoker.RevokeCriteriaBatch(ctx, []revocation.CriteriaRevocation{{
+		Criterion: revocation.Criterion{Type: revocation.CriterionTypeConsent, Value: consentID},
+		Mode:      revocation.RevocationModeAll,
+		Reason:    revocation.RevocationReasonConsentDeleted,
+		TTL:       tokenLifetime,
+	}})
+	if svcErr != nil {
+		return fmt.Errorf("failed to persist permanent consent-deletion revocation: %v", svcErr)
+	}
+	return nil
+}
+
 func (a sessionCriteriaRevoker) RevokeTokenFamily(ctx context.Context, tokenFamilyID string) error {
 	return a.revoker.RevokeTokenFamily(ctx, tokenFamilyID, revocation.RevocationReasonSessionLogout)
 }
