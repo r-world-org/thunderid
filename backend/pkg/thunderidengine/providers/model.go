@@ -614,6 +614,7 @@ type OAuthClient struct {
 	RedirectURIs                       []string                `yaml:"redirectUris,omitempty"`
 	PostLogoutRedirectURIs             []string                `yaml:"postLogoutRedirectUris,omitempty"`
 	BackchannelLogoutURI               string                  `yaml:"backchannelLogoutUri,omitempty"`
+	AllowOfflineAccess                 bool                    `yaml:"allowOfflineAccess,omitempty"`
 	GrantTypes                         []GrantType             `yaml:"grantTypes,omitempty"`
 	ResponseTypes                      []ResponseType          `yaml:"responseTypes,omitempty"`
 	TokenEndpointAuthMethod            TokenEndpointAuthMethod `yaml:"tokenEndpointAuthMethod,omitempty"`
