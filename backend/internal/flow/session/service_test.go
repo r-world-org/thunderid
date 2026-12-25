@@ -73,11 +73,11 @@ func (suite *ServiceTestSuite) TearDownTest() {
 // depends on the single sessionStore interface.
 type consentCriteriaRevokerAdapter struct {
 	CriteriaRevoker
-	revokeConsent func(context.Context, string) error
+	revokeConsent func(context.Context, string, time.Duration) error
 }
 
-func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string) error {
-	return a.revokeConsent(ctx, consentID)
+func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error {
+	return a.revokeConsent(ctx, consentID, tokenLifetime)
 }
 
 type consentSessionStoreAdapter struct {
@@ -1472,8 +1472,9 @@ func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOffline
 	consentRevoked := false
 	svc.criteriaRevoker = consentCriteriaRevokerAdapter{
 		CriteriaRevoker: revoker,
-		revokeConsent: func(_ context.Context, consentID string) error {
+		revokeConsent: func(_ context.Context, consentID string, tokenLifetime time.Duration) error {
 			suite.Equal("consent-1", consentID)
+			suite.Equal(90*24*time.Hour, tokenLifetime)
 			consentRevoked = true
 			return nil
 		},
