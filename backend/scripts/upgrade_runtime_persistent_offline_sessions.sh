@@ -10,13 +10,12 @@ PORT=""
 NAME=""
 DB_PATH=""
 USERNAME=""
-PASSWORD=""
 
 usage() {
   cat <<'USAGE'
 Usage:
-  upgrade_runtime_persistent_offline_sessions.sh -type postgres -host HOST -port PORT -name DB -username USER -password PASS
-  upgrade_runtime_persistent_offline_sessions.sh -type sqlite -path /path/to/runtime_persistent.db
+  PGPASSWORD=... bash upgrade_runtime_persistent_offline_sessions.sh -type postgres -host HOST -port PORT -name DB -username USER
+  bash upgrade_runtime_persistent_offline_sessions.sh -type sqlite -path /path/to/runtime_persistent.db
 
 This performs only the additive OFFLINE-session schema upgrade. It does not create or alter
 OAuth clients, deploy services, revoke sessions, or change production policy.
@@ -31,7 +30,6 @@ while [[ $# -gt 0 ]]; do
     -name) NAME="$2"; shift 2 ;;
     -path) DB_PATH="$2"; shift 2 ;;
     -username) USERNAME="$2"; shift 2 ;;
-    -password) PASSWORD="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown parameter: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -42,18 +40,18 @@ SCHEMA_DIR="$SCRIPT_DIR/../dbscripts/runtime_persistent"
 
 case "$TYPE" in
   postgres)
-    if [[ -z "$HOST" || -z "$PORT" || -z "$NAME" || -z "$USERNAME" || -z "$PASSWORD" ]]; then
-      echo "PostgreSQL requires -host, -port, -name, -username and -password." >&2
+    if [[ -z "$HOST" || -z "$PORT" || -z "$NAME" || -z "$USERNAME" || -z "${PGPASSWORD:-}" ]]; then
+      echo "PostgreSQL requires -host, -port, -name, -username and PGPASSWORD in the environment." >&2
       exit 1
     fi
-    column_exists="$(PGPASSWORD="$PASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+    column_exists="$(psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
       -U "$USERNAME" -d "$NAME" -Atqc \
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'SESSION' AND column_name = 'origin_session_id' LIMIT 1;")"
     if [[ "$column_exists" == "1" ]]; then
       echo "OFFLINE session schema is already present; no changes made."
       exit 0
     fi
-    PGPASSWORD="$PASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+    psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
       -U "$USERNAME" -d "$NAME" -f "$SCHEMA_DIR/postgres-upgrade-offline-sessions.sql"
     ;;
   sqlite)
