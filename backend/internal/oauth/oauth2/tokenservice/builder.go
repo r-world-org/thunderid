@@ -787,6 +787,10 @@ func (tb *tokenBuilder) BuildIDToken(
 	if capErr != nil {
 		return nil, capErr
 	}
+	validityPeriod, live := capAtDeadline(now, validityPeriod, tokenCtx.SessionDeadline)
+	if !live {
+		return nil, ErrSessionEnded
+	}
 
 	jwtClaims := tb.buildIDTokenClaims(tokenCtx)
 
