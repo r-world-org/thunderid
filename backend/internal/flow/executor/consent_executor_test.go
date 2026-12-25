@@ -817,6 +817,7 @@ func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_OfflineAccessReject
 	assert.NoError(suite.T(), err)
 
 	ctx := buildConsentNodeContext()
+	ctx.NodeProperties[propertyKeyConsentPromptValidityPeriod] = true
 	ctx.UserInputs[userInputConsentDecisions] = string(decisionsJSON)
 	ctx.RuntimeData[common.RuntimeKeyOfflineAccessRequested] = "true"
 	ctx.Application.LoginConsent = &inboundmodel.LoginConsentConfig{ValidityPeriod: 86400}
