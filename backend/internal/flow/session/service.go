@@ -252,6 +252,11 @@ type CriteriaRevoker interface {
 	IsTokenFamilyRevoked(ctx context.Context, tokenFamilyID string) (bool, error)
 }
 
+// consentCriteriaRevoker permanently invalidates tokens carrying a withdrawn consent ID.
+type consentCriteriaRevoker interface {
+	RevokeConsentID(ctx context.Context, consentID string) error
+}
+
 // service is the store-backed implementation of Service.
 type service struct {
 	store            sessionStore
@@ -868,6 +873,13 @@ func (s *service) Terminate(ctx context.Context, handle, flowID string) (*Sessio
 func (s *service) TerminateByConsentID(ctx context.Context, consentID string) error {
 	if consentID == "" {
 		return nil
+	}
+	revoker, ok := s.criteriaRevoker.(consentCriteriaRevoker)
+	if !ok {
+		return fmt.Errorf("offline consent revocation is unavailable")
+	}
+	if err := revoker.RevokeConsentID(ctx, consentID); err != nil {
+		return fmt.Errorf("failed to revoke tokens for withdrawn consent: %w", err)
 	}
 	store, ok := s.store.(consentSessionStore)
 	if !ok {
