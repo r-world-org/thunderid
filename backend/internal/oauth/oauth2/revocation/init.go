@@ -54,6 +54,9 @@ func SetParticipantRemover(service RevocationServiceInterface, sessions particip
 		return fmt.Errorf("revocation service does not support participant remover injection")
 	}
 	svc.sessions = sessions
+	if terminator, ok := sessions.(consentSessionTerminator); ok {
+		svc.consentSessions = terminator
+	}
 	return nil
 }
 
