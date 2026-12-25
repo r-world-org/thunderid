@@ -3246,7 +3246,14 @@ func TestSetRefreshSubjectIdentity_CacheIDWithoutCategory(t *testing.T) {
 }
 
 // The sid restored from the refresh token reaches the refreshed ID token and the response.
-func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSessionID() {
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesOfflineGrantProvenanceAndDeadline() {
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(deadline, true, nil).Once()
+	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(nil).Once()
+	suite.handler.ssoSession = ssoSession
+
 	suite.mockTokenValidator.
 		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
 		Return(&tokenservice.RefreshTokenClaims{
@@ -3257,6 +3264,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 			GrantType: "authorization_code",
 			Iat:       int64(suite.validClaims["iat"].(float64)),
 			SessionID: testSessionID,
+			ConsentID: "consent-123",
 		}, nil)
 
 	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
@@ -3267,7 +3275,9 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 	}, nil)
 	suite.mockTokenBuilder.On("BuildIDToken", mock.Anything, mock.MatchedBy(
 		func(ctx *tokenservice.IDTokenBuildContext) bool {
-			return ctx.SessionID == testSessionID
+			return ctx.SessionID == testSessionID &&
+				ctx.ConsentID == "consent-123" &&
+				ctx.SessionDeadline.Equal(deadline)
 		})).Return(&model.TokenDTO{Token: "new.id.token"}, nil)
 
 	tokenReq := &model.TokenRequest{
