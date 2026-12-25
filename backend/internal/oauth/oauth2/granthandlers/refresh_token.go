@@ -390,12 +390,21 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		// rotation is rejected and the client retries with the still-valid old token.
 		if h.refreshRevoker != nil && h.cfg.OAuth.RefreshToken.RevokePreviousOnRenewEnabled() {
 			expiryTime := time.Unix(refreshTokenClaims.Exp, 0).UTC()
-			if err := h.refreshRevoker.RevokeRefreshToken(
-				ctx, refreshTokenClaims.JTI, expiryTime); err != nil {
+			inserted, err := h.refreshRevoker.RevokeRefreshToken(ctx, refreshTokenClaims.JTI, expiryTime)
+			if err != nil {
 				logger.Error(ctx, "Failed to revoke rotated refresh token", log.Error(err))
 				return nil, &model.ErrorResponse{
 					Error:            constants.ErrorServerError,
 					ErrorDescription: "Failed to rotate refresh token",
+				}
+			}
+			if !inserted {
+				// Another concurrent request already consumed this JTI. Treat the race exactly like
+				// a replay: reject this response and, when configured, revoke the entire token family.
+				h.revokeTokenFamilyOnReplay(ctx, tokenRequest.RefreshToken, logger)
+				return nil, &model.ErrorResponse{
+					Error:            constants.ErrorInvalidGrant,
+					ErrorDescription: "Invalid refresh token",
 				}
 			}
 		}

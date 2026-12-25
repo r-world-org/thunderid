@@ -719,7 +719,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokesCons
 	// Single-use: the consumed refresh token is revoked by its own jti and original expiry.
 	suite.mockRefreshRevoker.
 		On("RevokeRefreshToken", mock.Anything, consumedJTI, time.Unix(exp, 0).UTC()).
-		Return(nil)
+		Return(true, nil)
 
 	response, err := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
 
@@ -728,6 +728,41 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokesCons
 	assert.Equal(suite.T(), "new.refresh.token", response.RefreshToken.Token)
 	suite.mockRefreshRevoker.AssertCalled(suite.T(), "RevokeRefreshToken",
 		mock.Anything, consumedJTI, time.Unix(exp, 0).UTC())
+}
+
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_ConcurrentRefreshReplayRevokesFamily() {
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(true)
+	suite.testCfg.OAuth.Revocation.TokenFamily.OnRefreshReplay = boolPtr(true)
+	suite.rebuildHandlerWithConfig()
+
+	claims := &tokenservice.RefreshTokenClaims{
+		ClientID: testRefreshTokenClientID, Sub: testRefreshTokenUserID,
+		Audiences: []string{testRefreshTokenAudience}, Scopes: []string{"read", "write"},
+		GrantType: "authorization_code", Iat: int64(suite.validClaims["iat"].(float64)),
+		JTI: "consumed-rt-jti", Exp: int64(suite.validClaims["exp"].(float64)), TokenFamilyID: "tfid-concurrent",
+	}
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"tfid":"tfid-concurrent"}`))
+	refreshToken := "eyJhbGciOiJub25lIn0." + payload + ".sig"
+	suite.testTokenReq.RefreshToken = refreshToken
+	suite.mockTokenValidator.On("ValidateRefreshToken", mock.Anything, refreshToken).Return(claims, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
+		Token: "new.access.token", IssuedAt: time.Now().Unix(), ExpiresIn: 3600, Scopes: []string{"read"},
+	}, nil)
+	suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
+		Token: "new.refresh.token", IssuedAt: time.Now().Unix(), ExpiresIn: 86400, Scopes: []string{"read", "write"},
+	}, nil)
+	suite.mockRefreshRevoker.On("RevokeRefreshToken", mock.Anything, "consumed-rt-jti",
+		time.Unix(claims.Exp, 0).UTC()).Return(false, nil)
+	suite.mockCriteriaRevoker.On("RevokeTokenFamily", mock.Anything, "tfid-concurrent",
+		revocation.RevocationReasonRefreshReplay).Return(nil)
+
+	response, err := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	assert.Nil(suite.T(), response)
+	suite.Require().NotNil(err)
+	assert.Equal(suite.T(), constants.ErrorInvalidGrant, err.Error)
+	suite.mockCriteriaRevoker.AssertExpectations(suite.T())
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokeFailureFailsClosed() {
@@ -756,7 +791,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokeFailu
 	// The deny-list write fails; the rotation must fail closed rather than leave the old token usable.
 	suite.mockRefreshRevoker.
 		On("RevokeRefreshToken", mock.Anything, mock.Anything, mock.Anything).
-		Return(errors.New("runtime persistent database unavailable"))
+		Return(false, errors.New("runtime persistent database unavailable"))
 
 	response, err := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
 
