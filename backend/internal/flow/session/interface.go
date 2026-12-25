@@ -28,6 +28,8 @@ type sessionStore interface {
 	// GetByID fetches a session, SSO or direct, by its id, the sid its tokens carry. It returns (nil, nil)
 	// when no session matches; liveness checks are the caller's responsibility.
 	GetByID(ctx context.Context, sessionID string) (*Session, error)
+	// ListByConsentID returns offline sessions established by the given consent record.
+	ListByConsentID(ctx context.Context, consentID string) ([]Session, error)
 	// ListBySubject returns every session belonging to the subject, SSO and direct.
 	ListBySubject(ctx context.Context, subjectID string) ([]Session, error)
 	// ListLiveBySubject returns one page of the subject's live sessions at now, SSO and direct, most recently
