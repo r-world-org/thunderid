@@ -275,6 +275,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
 			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: tokenFamilyID,
 			ConsentID: authCode.ConsentID,
+			ConsentExpiry: authCode.ConsentExpiry,
 		}); createErr != nil {
 			return nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
 		}
