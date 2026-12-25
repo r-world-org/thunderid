@@ -127,6 +127,7 @@ func (tb *tokenBuilder) BuildAccessToken(
 		ClaimsRequest:        tokenCtx.ClaimsRequest,
 		ClaimsLocales:        tokenCtx.ClaimsLocales,
 		TokenFamilyID:        tokenCtx.TokenFamilyID,
+		ConsentID:            tokenCtx.ConsentID,
 		AuthorizationDetails: tokenCtx.AuthorizationDetails,
 		AuthTime:             tokenCtx.AuthTime,
 	}
@@ -521,6 +522,9 @@ func (tb *tokenBuilder) buildAccessTokenClaims(
 	if ctx.TokenFamilyID != "" {
 		claims[constants.ClaimTokenFamilyID] = ctx.TokenFamilyID
 	}
+	if ctx.ConsentID != "" {
+		claims[constants.ClaimConsentID] = ctx.ConsentID
+	}
 
 	if len(ctx.AuthorizationDetails) > 0 {
 		claims[constants.ClaimAuthorizationDetails] = ctx.AuthorizationDetails
@@ -737,6 +741,12 @@ func (tb *tokenBuilder) buildRefreshTokenClaims(ctx *RefreshTokenBuildContext) (
 	if ctx.SessionID != "" {
 		claims[constants.ClaimSessionID] = ctx.SessionID
 	}
+	if ctx.ConsentID != "" {
+		claims[constants.ClaimConsentID] = ctx.ConsentID
+	}
+	if ctx.ConsentID != "" {
+		claims[constants.ClaimConsentID] = ctx.ConsentID
+	}
 
 	// The refresh token carries only the granted values and the type versions they were approved on.
 	if len(ctx.AuthorizationDetails) > 0 {
@@ -776,6 +786,10 @@ func (tb *tokenBuilder) BuildIDToken(
 		clientEntityID(tokenCtx.OAuthApp), tokenCtx.SubjectEntityID)
 	if capErr != nil {
 		return nil, capErr
+	}
+	validityPeriod, live := capAtDeadline(now, validityPeriod, tokenCtx.SessionDeadline)
+	if !live {
+		return nil, ErrSessionEnded
 	}
 
 	jwtClaims := tb.buildIDTokenClaims(tokenCtx)

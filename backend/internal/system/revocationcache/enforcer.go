@@ -36,6 +36,9 @@ func (e *enforcer) EnsureNotRevoked(_ context.Context, identity security.Revocat
 	if identity.TokenFamilyID != "" && e.cache.isTokenFamilyRevoked(identity.TokenFamilyID) {
 		return errTokenRevoked
 	}
+	if identity.ConsentID != "" && e.cache.isConsentRevoked(identity.ConsentID, identity.EstablishedAt) {
+		return errTokenRevoked
+	}
 	if identity.Subject != "" && e.cache.isSubjectRevoked(identity.Subject, identity.EstablishedAt) {
 		return errTokenRevoked
 	}

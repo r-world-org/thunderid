@@ -323,6 +323,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		ValidityPeriod:       userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:              dpop.GetJkt(ctx),
 		TokenFamilyID:        binding.TokenFamilyID,
+		ConsentID:            refreshTokenClaims.ConsentID,
 		AuthorizationDetails: authorizationDetails,
 		AuthTime:             refreshTokenClaims.AuthTime,
 		SessionDeadline:      sessionDeadline,
@@ -511,6 +512,7 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 		DPoPJkt:              dpopJktForRefresh(ctx, oauthApp),
 		TokenFamilyID:        tokenFamilyID,
 		SessionID:            tokenResponse.SessionID,
+		ConsentID:            tokenResponse.AccessToken.ConsentID,
 		SessionDeadline:      tokenResponse.SessionDeadline,
 		AuthorizationDetails: tokenResponse.RefreshableAuthorizationDetails,
 		SubjectEntityID:      tokenResponse.AccessToken.SubjectID,
@@ -525,6 +527,14 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 	refreshToken, err := h.tokenBuilder.BuildRefreshToken(ctx, tokenCtx)
 	if err != nil {
 		logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RefreshTokenGrantHandler"))
+		if tokenResponse.SessionID != "" && h.ssoSession != nil {
+			if terminator, ok := any(h.ssoSession).(session.OfflineSessionTerminator); ok {
+				if cleanupErr := terminator.TerminateOffline(ctx, tokenResponse.SessionID); cleanupErr != nil {
+					logger.Error(ctx, "Failed to clean up offline session after refresh-token issuance failure",
+						log.Error(cleanupErr))
+				}
+			}
+		}
 		return tokenBuildErrorResponse(ctx, logger, err, "Failed to generate refresh token")
 	}
 

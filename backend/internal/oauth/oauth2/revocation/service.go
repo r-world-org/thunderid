@@ -99,7 +99,7 @@ type revocationService struct {
 	maxEntriesPerChange int
 	// sessions removes the session participant of a family an explicit revocation revokes. It is nil until
 	// SetParticipantRemover binds it.
-	sessions participantRemover
+	sessions        participantRemover
 	logger   *log.Logger
 }
 

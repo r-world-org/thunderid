@@ -1147,6 +1147,7 @@ func (suite *TokenBuilderTestSuite) TestBuildRefreshToken_Success_Basic() {
 		AccessTokenSubject:   "user123",
 		AccessTokenAudiences: []string{"app123"},
 		AttributeCacheID:     testCacheID,
+		ConsentID:            "consent-123",
 		OAuthApp:             oauthAppWithUserAttrs,
 	}
 
@@ -1164,7 +1165,7 @@ func (suite *TokenBuilderTestSuite) TestBuildRefreshToken_Success_Basic() {
 				claims["access_token_sub"] == "user123" &&
 				reflect.DeepEqual(claims["access_token_aud"], []string{testAppID}) &&
 				claims["grant_type"] == string(providers.GrantTypeAuthorizationCode) &&
-				claims["aci"] == testCacheID
+				claims["aci"] == testCacheID && claims[constants.ClaimConsentID] == "consent-123"
 		}), mock.Anything, mock.Anything,
 	).Return(expectedToken, expectedIat, nil)
 
@@ -1177,6 +1178,7 @@ func (suite *TokenBuilderTestSuite) TestBuildRefreshToken_Success_Basic() {
 	assert.Equal(suite.T(), int64(3600), result.ExpiresIn)
 	assert.Equal(suite.T(), []string{"read", "write"}, result.Scopes)
 	assert.Equal(suite.T(), "test-client", result.ClientID)
+	assert.Equal(suite.T(), "consent-123", result.ConsentID)
 	assert.Equal(suite.T(), []string{"https://example.com"}, result.Audiences)
 	suite.mockJWTService.AssertExpectations(suite.T())
 }
@@ -3273,13 +3275,14 @@ func (suite *TokenBuilderTestSuite) TestBuildAccessToken_CarriesAuthorizationDet
 		GrantType:            string(providers.GrantTypeAuthorizationCode),
 		OAuthApp:             suite.oauthApp,
 		AuthorizationDetails: details,
+		ConsentID:            "consent-123",
 	}
 
 	suite.mockJWTService.On("GenerateJWTAt",
 		mock.Anything, "user123", "https://example.com", mock.Anything, mock.Anything,
 		mock.MatchedBy(func(claims map[string]interface{}) bool {
 			value, ok := claims[constants.ClaimAuthorizationDetails].(json.RawMessage)
-			return ok && string(value) == string(details)
+			return ok && string(value) == string(details) && claims[constants.ClaimConsentID] == "consent-123"
 		}), mock.Anything, mock.Anything,
 	).Return(testAccessToken, time.Now().Unix(), nil)
 
@@ -3287,6 +3290,7 @@ func (suite *TokenBuilderTestSuite) TestBuildAccessToken_CarriesAuthorizationDet
 
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), details, result.AuthorizationDetails)
+	assert.Equal(suite.T(), "consent-123", result.ConsentID)
 	suite.mockJWTService.AssertExpectations(suite.T())
 }
 
@@ -3433,6 +3437,7 @@ func (suite *TokenBuilderTestSuite) TestBuildIDToken_BuilderOwnedClaims_NotSuppl
 		AuthTime:       1700000000,
 		Nonce:          "real-nonce",
 		SessionID:      testSessionID,
+		ConsentID:      "consent-123",
 	}
 
 	suite.mockJWTService.On("GenerateJWTAt",
@@ -3445,7 +3450,7 @@ func (suite *TokenBuilderTestSuite) TestBuildIDToken_BuilderOwnedClaims_NotSuppl
 			}
 			_, hasACR := claims["acr"]
 			return claims["auth_time"] == int64(1700000000) && claims[constants.RequestParamNonce] == "real-nonce" &&
-				claims[constants.ClaimSessionID] == testSessionID && !hasACR &&
+				claims[constants.ClaimSessionID] == testSessionID && claims[constants.ClaimConsentID] == "consent-123" && !hasACR &&
 				claims["email"] == "real@example.com"
 		}), mock.Anything, mock.Anything,
 	).Return(testIDToken, time.Now().Unix(), nil)

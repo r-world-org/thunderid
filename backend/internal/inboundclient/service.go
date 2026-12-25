@@ -833,6 +833,8 @@ func BuildOAuthClient(
 		RedirectURIs:                       p.RedirectURIs,
 		PostLogoutRedirectURIs:             p.PostLogoutRedirectURIs,
 		BackchannelLogoutURI:               p.BackchannelLogoutURI,
+		AllowOfflineAccess:                 p.AllowOfflineAccess,
+		AllowOfflineAccess:                 p.AllowOfflineAccess,
 		TokenEndpointAuthMethod:            providers.TokenEndpointAuthMethod(p.TokenEndpointAuthMethod),
 		PKCERequired:                       p.PKCERequired,
 		PublicClient:                       p.PublicClient,
