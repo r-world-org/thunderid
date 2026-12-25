@@ -135,7 +135,7 @@ func (s *ConfigTestSuite) TestHandler_DecodeEmptyIsZero() {
 }
 
 func (s *ConfigTestSuite) TestHandler_DecodeJSON() {
-	got, err := s.handler.Decode(json.RawMessage(`{"idleTimeoutSeconds":900,"absoluteTimeoutSeconds":3600}`))
+	got, err := s.handler.Decode(json.RawMessage(`{"idleTimeoutSeconds":900,"absoluteTimeoutSeconds":3600,"offlineIdleTimeoutSeconds":604800,"offlineAbsoluteTimeoutSeconds":7776000}`))
 	s.Require().NoError(err)
 	s.Equal(Config{IdleTimeoutSeconds: 900, AbsoluteTimeoutSeconds: 3600, OfflineIdleTimeoutSeconds: 604800, OfflineAbsoluteTimeoutSeconds: 7776000}, got)
 }
