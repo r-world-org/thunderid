@@ -71,6 +71,15 @@ func (suite *ServiceTestSuite) TearDownTest() {
 // serviceMocks bundles the generated mocks a service test wires together. The one
 // store mock backs every persistence operation (sessions, contexts, participants) since the service
 // depends on the single sessionStore interface.
+type consentCriteriaRevokerAdapter struct {
+	CriteriaRevoker
+	revokeConsent func(context.Context, string) error
+}
+
+func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string) error {
+	return a.revokeConsent(ctx, consentID)
+}
+
 type consentSessionStoreAdapter struct {
 	sessionStore
 	sessions []Session
@@ -1460,7 +1469,15 @@ func (suite *ServiceTestSuite) TestTerminate_RevokesAndNotifiesAParticipantThatJ
 func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOfflineSessions() {
 	svc, m := suite.newService()
 	revoker := NewCriteriaRevokerMock(suite.T())
-	svc.criteriaRevoker = revoker
+	consentRevoked := false
+	svc.criteriaRevoker = consentCriteriaRevokerAdapter{
+		CriteriaRevoker: revoker,
+		revokeConsent: func(_ context.Context, consentID string) error {
+			suite.Equal("consent-1", consentID)
+			consentRevoked = true
+			return nil
+		},
+	}
 	offline := Session{SessionID: "offline-1", Type: TypeOffline, SubjectID: "user-1"}
 	svc.store = consentSessionStoreAdapter{sessionStore: m.store, sessions: []Session{offline}}
 	runTx(m)
@@ -1474,6 +1491,7 @@ func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOffline
 	err := svc.TerminateByConsentID(context.Background(), "consent-1")
 
 	suite.Require().NoError(err)
+	suite.True(consentRevoked, "consent-wide token revocation must precede session deletion")
 	revoker.AssertExpectations(suite.T())
 }
 
