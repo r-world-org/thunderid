@@ -78,7 +78,7 @@ func (st *store) ListByConsentID(ctx context.Context, consentID string) ([]Sessi
 	if consentID == "" {
 		return nil, nil
 	}
-	return st.querySessions(ctx, "offline sessions by consent", queryListSessionsByConsentID, consentID)
+	return st.querySessions(ctx, "offline sessions by consent", queryListSessionsByConsentID, consentID, st.deploymentID)
 }
 
 func (st *store) ListBySubject(ctx context.Context, subjectID string) ([]Session, error) {
