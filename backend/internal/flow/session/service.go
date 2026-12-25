@@ -859,6 +859,25 @@ func (s *service) Terminate(ctx context.Context, handle, flowID string) (*Sessio
 //
 // All deletions share one transaction, so a partial failure leaves every session intact rather than
 // some subset terminated.
+// TerminateByConsentID ends every offline session established by a consent record that the user withdrew.
+// The participant token families are revoked in the same transaction as session deletion.
+func (s *service) TerminateByConsentID(ctx context.Context, consentID string) error {
+	if consentID == "" {
+		return nil
+	}
+	sessions, err := s.store.ListByConsentID(ctx, consentID)
+	if err != nil {
+		return fmt.Errorf("failed to list offline sessions by consent: %w", err)
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
+	if _, err := s.terminateSessions(ctx, sessions, nil, TerminationReasonConsentRevoked, true); err != nil {
+		return fmt.Errorf("failed to terminate offline sessions after consent withdrawal: %w", err)
+	}
+	return nil
+}
+
 func (s *service) TerminateBySubject(ctx context.Context, subjectID string) error {
 	if subjectID == "" {
 		return nil
