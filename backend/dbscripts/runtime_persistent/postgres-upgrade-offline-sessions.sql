@@ -37,4 +37,6 @@ ALTER TABLE "SESSION"
     ADD CONSTRAINT session_direct_origin_check
         CHECK (TYPE <> 'DIRECT' OR ORIGIN_SESSION_ID IS NULL);
 
+CREATE INDEX IF NOT EXISTS idx_session_consent_id ON "SESSION" ((PROPERTIES->>'consentId')) WHERE TYPE = 'OFFLINE';
+
 COMMIT;
