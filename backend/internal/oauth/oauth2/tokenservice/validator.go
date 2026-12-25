@@ -842,11 +842,12 @@ func (tv *tokenValidator) extractSubjectTokenClaims(
 
 	// Only self-issued tokens participate in deny-list (revocation) enforcement; an external
 	// issuer's jti and token family id have no meaning in this server's deny list.
-	var jti, tokenFamilyID, attributeCacheID string
+	var jti, tokenFamilyID, attributeCacheID, consentID string
 	if tv.isSelfIssuer(iss) {
 		jti, _ = extractStringClaim(claims, "jti")
 		tokenFamilyID, _ = extractStringClaim(claims, constants.ClaimTokenFamilyID)
 		attributeCacheID, _ = extractStringClaim(claims, "aci")
+		consentID, _ = extractStringClaim(claims, constants.ClaimConsentID)
 	}
 
 	return &SubjectTokenClaims{
@@ -859,6 +860,7 @@ func (tv *tokenValidator) extractSubjectTokenClaims(
 		CnfJkt:           cnfJkt,
 		JTI:              jti,
 		TokenFamilyID:    tokenFamilyID,
+		ConsentID:        consentID,
 		Authorization:    authorization,
 		AttributeCacheID: attributeCacheID,
 	}, nil
