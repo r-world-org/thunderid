@@ -32,6 +32,8 @@ const (
 	ReasonGroupMembershipRemoved       Reason = "group_membership_removed"
 	ReasonOrganizationUnitChanged      Reason = "organization_unit_changed"
 	ReasonConsentRevoked               Reason = "consent_revoked"
+	// ReasonConsentDeleted permanently revokes grants tied to a consent record deleted with its owner or client.
+	ReasonConsentDeleted               Reason = "consent_deleted"
 	ReasonUserDeleted                  Reason = "user_deleted"
 	ReasonIdentityDeleted              Reason = "identity_deleted"
 	ReasonClientRemoved                Reason = "client_removed"
