@@ -324,6 +324,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		DPoPJkt:              dpop.GetJkt(ctx),
 		TokenFamilyID:        binding.TokenFamilyID,
 		ConsentID:            refreshTokenClaims.ConsentID,
+		SessionID:            refreshTokenClaims.SessionID,
 		AuthorizationDetails: authorizationDetails,
 		AuthTime:             refreshTokenClaims.AuthTime,
 		SessionDeadline:      sessionDeadline,
