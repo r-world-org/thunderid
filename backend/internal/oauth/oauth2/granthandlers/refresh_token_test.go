@@ -3246,7 +3246,7 @@ func TestSetRefreshSubjectIdentity_CacheIDWithoutCategory(t *testing.T) {
 }
 
 // The sid restored from the refresh token reaches the refreshed ID token and the response.
-func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSessionID() {
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSessionAndConsentIDs() {
 	suite.mockTokenValidator.
 		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
 		Return(&tokenservice.RefreshTokenClaims{
@@ -3257,6 +3257,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 			GrantType: "authorization_code",
 			Iat:       int64(suite.validClaims["iat"].(float64)),
 			SessionID: testSessionID,
+			ConsentID: "consent-offline-123",
 		}, nil)
 
 	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
@@ -3267,7 +3268,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 	}, nil)
 	suite.mockTokenBuilder.On("BuildIDToken", mock.Anything, mock.MatchedBy(
 		func(ctx *tokenservice.IDTokenBuildContext) bool {
-			return ctx.SessionID == testSessionID
+			return ctx.SessionID == testSessionID && ctx.ConsentID == "consent-offline-123"
 		})).Return(&model.TokenDTO{Token: "new.id.token"}, nil)
 
 	tokenReq := &model.TokenRequest{
