@@ -487,6 +487,10 @@ func (a *authAssertExecutor) generateAuthAssertion(ctx *providers.NodeContext,
 	if granted, ok := ctx.RuntimeData[common.RuntimeKeyConsentedAuthorizationDetails]; ok && granted != "" {
 		jwtClaims[oauth2const.ClaimGrantedAuthorizationDetails] = json.RawMessage(granted)
 	}
+	if consentID := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessConsentID); consentID != "" {
+		jwtClaims[oauth2const.ClaimConsentID] = consentID
+	}
 
 	addCorrelationClaim(jwtClaims, ctx.ExecutionID)
 
