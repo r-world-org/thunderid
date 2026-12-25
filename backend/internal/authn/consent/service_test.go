@@ -142,6 +142,27 @@ func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PassesGroupIDFilter
 	s.Nil(svcErr)
 }
 
+func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_OfflineAccessCreatesExplicitPermissionPrompt() {
+	s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).
+		Return([]consent.ConsentPurpose{}, nil)
+	s.mockConsentSvc.On("SearchConsents", mock.Anything, mock.Anything).
+		Return([]*consent.Consent{}, nil)
+	session := s.expectSessionToken()
+
+	result, svcErr := s.service.ResolveConsent(context.Background(), "ou1", "app1", "App 1", "user1",
+		nil, nil, nil, nil, nil, true,
+		map[string][]string{flowcommon.ProviderMetadataOfflineAccessRequested: {"true"}})
+
+	s.Require().Nil(svcErr)
+	s.Require().NotNil(result)
+	s.Require().NotNil(result.Prompt)
+	s.Require().Len(result.Prompt.Purposes, 1)
+	s.Equal(consent.PermissionPurposeNamePrefix+"app1", result.Prompt.Purposes[0].PurposeName)
+	s.Equal([]string{"offline_access"}, elementNames(result.Prompt.Purposes[0].Optional))
+	s.Require().Len(session.Purposes, 1)
+	s.Equal([]string{"offline_access"}, session.Purposes[0].Optional)
+}
+
 func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_NoPurposesConfigured() {
 	s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).
 		Return([]consent.ConsentPurpose{}, nil)
