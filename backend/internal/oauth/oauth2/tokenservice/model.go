@@ -163,6 +163,8 @@ type IDTokenBuildContext struct {
 	// SessionID, when set, is emitted as the `sid` claim naming the SSO session this authentication
 	// belongs to. Empty when no session backs the grant, in which case the claim is omitted.
 	SessionID string
+	// ConsentID binds the ID token to the offline grant's consent decision when present.
+	ConsentID string
 	// SubjectEntityID is the resource ID of the entity the token's subject refers to, when the grant
 	// already knows it. Left empty the subject claim is used, which may be a mapped attribute that names
 	// no entity. The builder checks the entity with the identity governance authority before issuing.
@@ -276,6 +278,8 @@ type SubjectTokenClaims struct {
 	// TokenFamilyID is the subject token's token family id (tfid), if any. Token exchange may inherit
 	// it onto the exchanged token so the two share a revocation family.
 	TokenFamilyID string
+	// ConsentID is the consent record ID of an offline grant, when present.
+	ConsentID string
 	// SessionID is the sid of an auth assertion or ID token this server issued. Empty for any other token.
 	SessionID string
 	// AccessTokenExpiry is the exp of an access token this server issued, which a token exchanged from it may
