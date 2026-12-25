@@ -191,9 +191,9 @@ func (c *consentService) UpdateConsent(
 	// closed and the previously recorded consent remains unchanged; if persistence later fails,
 	// the grant stays revoked, which is the safe direction.
 	if consentID != "" && validateConsentRequest(consent) == nil &&
-		c.offlineSessionTerminator != nil && !hasApprovedOfflineAccess(consent.Purposes) {
+		c.offlineSessionTerminator != nil && !hasDurableOfflineAccess(consent.Purposes, consent.Properties) {
 		existing, readErr := c.consentStore.GetConsent(ctx, consentID)
-		if readErr == nil && hasApprovedOfflineAccess(existing.Purposes) {
+		if readErr == nil && hasDurableOfflineAccess(existing.Purposes, existing.Properties) {
 			if revokeErr := c.offlineSessionTerminator.TerminateByConsentID(ctx, consentID); revokeErr != nil {
 				c.logger.Error(ctx, "Failed to revoke offline grants after consent withdrawal",
 					log.String("consentID", consentID), log.Error(revokeErr))
@@ -212,6 +212,12 @@ func (c *consentService) UpdateConsent(
 	updated, svcErr := c.updateConsent(ctx, consentID, consent)
 	c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
 	return updated, svcErr
+}
+
+// hasDurableOfflineAccess reports whether a consent decision authorizes a reusable offline grant.
+// One-time consent is intentionally not durable, even if the offline_access element was checked.
+func hasDurableOfflineAccess(purposes []ConsentPurposeItem, properties ConsentProperties) bool {
+	return !properties.OneTime && hasApprovedOfflineAccess(purposes)
 }
 
 // hasApprovedOfflineAccess reports whether a consent record contains an approved offline_access
