@@ -75,7 +75,7 @@ var offlineAccessAuthFlow = testutils.Flow{
 }
 
 type offlineConsentPurpose struct {
-	PurposeName string                `json:"purposeName"`
+	PurposeName string                  `json:"purposeName"`
 	Essential   []offlineConsentElement `json:"essential"`
 	Optional    []offlineConsentElement `json:"optional"`
 }
@@ -102,8 +102,8 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 	ts.client = testutils.GetHTTPClient()
 
 	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
-		Handle: "offline-access-pkce-test-ou",
-		Name: "Offline Access PKCE Test OU",
+		Handle:      "offline-access-pkce-test-ou",
+		Name:        "Offline Access PKCE Test OU",
 		Description: "Organization unit for offline-access PKCE integration tests",
 	})
 	ts.Require().NoError(err)
@@ -119,25 +119,25 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 	ts.authFlowID = flowID
 
 	app := map[string]interface{}{
-		"name": "OfflineAccessPKCETestApp",
-		"description": "Application for offline-access PKCE and refresh-rotation integration tests",
-		"ouId": ts.ouID,
-		"type": "fullstack",
-		"authFlowId": ts.authFlowID,
+		"name":                      "OfflineAccessPKCETestApp",
+		"description":               "Application for offline-access PKCE and refresh-rotation integration tests",
+		"ouId":                      ts.ouID,
+		"type":                      "fullstack",
+		"authFlowId":                ts.authFlowID,
 		"isRegistrationFlowEnabled": false,
-		"allowedUserTypes": []string{"offline-access-pkce-person"},
-		"loginConsent": map[string]interface{}{"validityPeriod": 3600},
+		"allowedUserTypes":          []string{"offline-access-pkce-person"},
+		"loginConsent":              map[string]interface{}{"validityPeriod": 3600},
 		"inboundAuthConfig": []map[string]interface{}{
 			{"type": "oauth2", "config": map[string]interface{}{
-				"clientId": offlineAccessClientID,
-				"redirectUris": []string{offlineAccessRedirectURI},
-				"grantTypes": []string{"authorization_code", "refresh_token"},
-				"responseTypes": []string{"code"},
+				"clientId":                offlineAccessClientID,
+				"redirectUris":            []string{offlineAccessRedirectURI},
+				"grantTypes":              []string{"authorization_code", "refresh_token"},
+				"responseTypes":           []string{"code"},
 				"tokenEndpointAuthMethod": "none",
-				"publicClient": true,
-				"pkceRequired": true,
-				"allowOfflineAccess": true,
-				"scopes": []string{"openid", "offline_access"},
+				"publicClient":            true,
+				"pkceRequired":            true,
+				"allowOfflineAccess":      true,
+				"scopes":                  []string{"openid", "offline_access"},
 				"token": map[string]interface{}{
 					"refreshToken": map[string]interface{}{"validityPeriod": 3600},
 				},
@@ -160,8 +160,8 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 	ts.appID = appResponse["id"].(string)
 
 	userID, err := testutils.CreateUser(testutils.User{
-		OUID: ouID,
-		Type: "offline-access-pkce-person",
+		OUID:       ouID,
+		Type:       "offline-access-pkce-person",
 		Attributes: json.RawMessage(`{"username":"offline_access_pkce_user","password":"OfflineAccessPkcePass1!","email":"offline-access-pkce@example.com"}`),
 	})
 	ts.Require().NoError(err)
@@ -195,16 +195,16 @@ func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep) *
 	ts.Require().NotEmpty(purposes)
 
 	type elementDecision struct {
-		Name string `json:"name"`
-		Approved bool `json:"approved"`
+		Name     string `json:"name"`
+		Approved bool   `json:"approved"`
 	}
 	type purposeDecision struct {
-		PurposeName string `json:"purposeName"`
-		Approved bool `json:"approved"`
-		Elements []elementDecision `json:"elements"`
+		PurposeName string            `json:"purposeName"`
+		Approved    bool              `json:"approved"`
+		Elements    []elementDecision `json:"elements"`
 	}
 	type decisions struct {
-		Approved bool `json:"approved"`
+		Approved bool              `json:"approved"`
 		Purposes []purposeDecision `json:"purposes"`
 	}
 	approved := decisions{Approved: true}
