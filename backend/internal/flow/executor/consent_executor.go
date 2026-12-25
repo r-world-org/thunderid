@@ -199,6 +199,18 @@ func (e *consentExecutor) checkConsent(ctx *providers.NodeContext, execResp *pro
 		return nil, errors.New("failed to resolve consent")
 	}
 
+	offlineAccessRequested := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessRequested) == "true"
+
+	// An offline grant must have a fresh, explicit decision. Fail closed if the consent provider
+	// cannot produce a prompt, rather than silently treating prompt=consent as approval.
+	if offlineAccessRequested && (resolution == nil || resolution.Prompt == nil) {
+		logger.Debug(ctx.Context, "Offline access requires an explicit consent prompt")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrConsentResolutionFailed
+		return execResp, nil
+	}
+
 	// All consents are active — nothing to prompt
 	if resolution == nil {
 		if err := setConsentedAuthorizationDetails(execResp, authorizationDetails); err != nil {
@@ -369,6 +381,10 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 	}
 
 	failOnDeny, _ := ctx.NodeProperties[propertyKeyConsentFailOnDeny].(bool)
+	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessRequested) == "true" {
+		failOnDeny = true
+	}
 
 	// A timed out prompt is not a user decision, so nothing is recorded and nothing is consented.
 	// The expiry check below is skipped because such a submission is expected to arrive late.
@@ -581,6 +597,10 @@ func (e *consentExecutor) setConsentRuntimeData(execResp *providers.ExecutorResp
 
 	consentedPerms := collectApprovedElementsByPurposeName(consent, buildPermissionsPurposeName(appID))
 	execResp.RuntimeData[common.RuntimeKeyConsentedPermissions] = strings.Join(consentedPerms, " ")
+	if slices.Contains(consentedPerms, "offline_access") {
+		execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
+		execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
+	}
 }
 
 // collectApprovedElementsByPurposeName returns a list of element names that are approved by the user for a
