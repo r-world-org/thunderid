@@ -609,6 +609,9 @@ func (e *consentExecutor) setConsentRuntimeData(execResp *providers.ExecutorResp
 	if slices.Contains(consentedPerms, "offline_access") {
 		execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
 		execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
+		if consent.ValidityTime > 0 {
+			execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(consent.ValidityTime, 10)
+		}
 	}
 }
 
