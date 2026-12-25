@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/suite"
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
@@ -313,6 +314,33 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE(approveOfflineAccess boo
 	return tokenResult.Token
 }
 
+// applyOfflineSessionTimeouts changes only the OFFLINE session policy for this test and restores
+// the original writable configuration even when an assertion fails.
+func (ts *OfflineAccessPKCETestSuite) applyOfflineSessionTimeouts(idle, absolute int64) {
+	original, err := testutils.GetWritableServerConfig("session")
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() {
+		if err := testutils.PutWritableServerConfig("session", original); err != nil {
+			ts.T().Errorf("failed to restore session config: %v", err)
+		}
+	})
+	body := fmt.Sprintf(`{"offlineIdleTimeoutSeconds":%d,"offlineAbsoluteTimeoutSeconds":%d}`, idle, absolute)
+	ts.Require().NoError(testutils.PutWritableServerConfig("session", []byte(body)))
+}
+
+func (ts *OfflineAccessPKCETestSuite) offlineSessionFor(token *testutils.TokenResponse) *testutils.SessionView {
+	claims, err := testutils.DecodeJWT(token.AccessToken)
+	ts.Require().NoError(err)
+	sid, ok := claims.Additional["sid"].(string)
+	ts.Require().True(ok && sid != "", "offline access token must contain sid")
+	session, err := testutils.ListedSession(testutils.GetHTTPClient(),
+		"/sessions?userId="+url.QueryEscape(ts.userID), sid)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(session, "offline session must be visible in session management")
+	ts.Require().Equal("OFFLINE", session.Type)
+	return session
+}
+
 func (ts *OfflineAccessPKCETestSuite) refresh(refreshToken string) (int, map[string]interface{}) {
 	form := url.Values{}
 	form.Set("grant_type", "refresh_token")
@@ -383,6 +411,42 @@ func (ts *OfflineAccessPKCETestSuite) refreshConcurrently(refreshToken string) [
 		out = append(out, result)
 	}
 	return out
+}
+
+func (ts *OfflineAccessPKCETestSuite) TestOfflineAccessIdleDeadlineExpiresWithoutActivity() {
+	ts.applyOfflineSessionTimeouts(3, 30)
+	initial := ts.authorizeWithPKCE(true)
+	ts.offlineSessionFor(initial)
+
+	// No refresh or other activity is recorded during this interval, so the three-second idle
+	// deadline must expire while the consent and refresh token themselves remain valid.
+	time.Sleep(4 * time.Second)
+	status, result := ts.refresh(initial.RefreshToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "%v", result)
+	ts.Equal("invalid_grant", result["error"])
+}
+
+func (ts *OfflineAccessPKCETestSuite) TestOfflineAccessRefreshSlidesIdleButCannotExtendAbsoluteDeadline() {
+	ts.applyOfflineSessionTimeouts(15, 20)
+	current := ts.authorizeWithPKCE(true)
+	offlineSession := ts.offlineSessionFor(current)
+	ts.Require().True(offlineSession.AbsoluteExpiresAt.After(time.Now()), "absolute deadline must be in the future")
+	ts.Require().LessOrEqual(time.Until(offlineSession.AbsoluteExpiresAt), 20*time.Second,
+		"OFFLINE session absolute deadline must honor the configured cap")
+
+	// Refresh every three seconds to keep the fifteen-second idle window alive. The absolute
+	// deadline remains fixed at twenty seconds and must not slide with activity.
+	for _, delay := range []time.Duration{3 * time.Second, 3 * time.Second, 3 * time.Second, 3 * time.Second, 3 * time.Second, 2 * time.Second} {
+		time.Sleep(delay)
+		status, result := ts.refresh(current.RefreshToken)
+		ts.Require().Equal(http.StatusOK, status, "%v", result)
+		current.RefreshToken, _ = result["refresh_token"].(string)
+		ts.Require().NotEmpty(current.RefreshToken)
+	}
+	time.Sleep(4 * time.Second)
+	status, result := ts.refresh(current.RefreshToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "%v", result)
+	ts.Equal("invalid_grant", result["error"], "activity must not extend the absolute session deadline")
 }
 
 func (ts *OfflineAccessPKCETestSuite) TestConcurrentRefreshRotationConsumesTokenOnceAndRevokesFamily() {
