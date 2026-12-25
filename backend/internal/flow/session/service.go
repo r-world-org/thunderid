@@ -883,6 +883,7 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 		s.announceTermination(ctx, TerminatedSession{
 			SessionID:    sess.SessionID,
 			SubjectID:    sess.SubjectID,
+			Type:         sess.Type,
 			Participants: participantsBySession[sess.SessionID],
 			Reason:       TerminationReasonSubjectRevocation,
 			Bulk:         true,
@@ -954,6 +955,7 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 		event := TerminatedSession{
 			SessionID:    sess.SessionID,
 			SubjectID:    sess.SubjectID,
+			Type:         sess.Type,
 			Participants: result.Participants,
 			Reason:       reason,
 			Bulk:         bulk,
@@ -1134,7 +1136,7 @@ func (s *service) announceRemoval(ctx context.Context, r sessionRemoval, reason 
 	s.auditRemoval(ctx, r.removed, reason, actor)
 	// A removed application has no registration left to deliver to, so only a suspended one is told.
 	if reason == TerminationReasonApplicationSuspended && len(r.removed) > 0 {
-		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID, SubjectID: r.sess.SubjectID,
+		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID, SubjectID: r.sess.SubjectID, Type: r.sess.Type,
 			Participants: r.removed, Reason: reason, Bulk: bulk})
 	}
 	if r.ended != nil {
@@ -1155,7 +1157,7 @@ func (s *service) endEmptySession(ctx context.Context, sess Session, reason Term
 	if err := s.revokeFamilies(ctx, joined); err != nil {
 		return nil, err
 	}
-	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID, Participants: joined,
+	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID, Type: sess.Type, Participants: joined,
 		Reason: reason}, nil
 }
 
