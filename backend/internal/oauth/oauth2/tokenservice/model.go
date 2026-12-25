@@ -165,6 +165,8 @@ type IDTokenBuildContext struct {
 	SessionID string
 	// ConsentID binds the ID token to the offline grant's consent decision when present.
 	ConsentID string
+	// SessionDeadline caps the ID token at the absolute deadline of the session it names.
+	SessionDeadline time.Time
 	// SubjectEntityID is the resource ID of the entity the token's subject refers to, when the grant
 	// already knows it. Left empty the subject claim is used, which may be a mapped attribute that names
 	// no entity. The builder checks the entity with the identity governance authority before issuing.
