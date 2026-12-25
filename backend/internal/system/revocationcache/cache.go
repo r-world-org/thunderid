@@ -13,12 +13,14 @@ import (
 // has already expired (and is rejected by time-claim validation anyway) even between syncs. The two
 // dimensions are kept separate so a jti is never matched against a tfid.
 type revokedCache struct {
-	mu       sync.RWMutex
-	tokens   map[string]time.Time
-	families map[string]time.Time
-	consents map[string]revokedEntry
-	subjects map[string]revokedEntry
-	appKeys  map[string]revokedEntry
+	mu                    sync.RWMutex
+	lastSuccessfulRefresh time.Time
+	snapshotLoaded        bool
+	tokens                map[string]time.Time
+	families              map[string]time.Time
+	consents              map[string]revokedEntry
+	subjects              map[string]revokedEntry
+	appKeys               map[string]revokedEntry
 	// entityScopes and scopes are keyed by criterion digest.
 	entityScopes        map[string]revokedEntry
 	entityScopeSubtrees map[string]revokedEntry
@@ -67,6 +69,8 @@ func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	entityScopeSubtreeOUs := indexEntriesByValue(snapshot.EntityScopeSubtreeOUs)
 	audienceOUs := indexEntriesByValue(snapshot.AudienceOUs)
 	c.mu.Lock()
+	c.lastSuccessfulRefresh = time.Now().UTC()
+	c.snapshotLoaded = true
 	c.tokens = tokens
 	c.families = families
 	c.consents = consents
@@ -81,6 +85,19 @@ func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	c.entityScopeSubtreeOUs = entityScopeSubtreeOUs
 	c.audienceOUs = audienceOUs
 	c.mu.Unlock()
+}
+
+// isFresh reports whether a complete snapshot has been loaded and its last successful refresh
+// is within maxAge. A stale snapshot must never authorize a token whose revocation state is unknown.
+func (c *revokedCache) isFresh(maxAge time.Duration) (bool, time.Duration) {
+	c.mu.RLock()
+	loadedAt, loaded := c.lastSuccessfulRefresh, c.snapshotLoaded
+	c.mu.RUnlock()
+	if !loaded {
+		return false, 0
+	}
+	age := time.Since(loadedAt)
+	return age <= maxAge, age
 }
 
 // isConsentRevoked reports whether the consent that authorized a grant was withdrawn at or after

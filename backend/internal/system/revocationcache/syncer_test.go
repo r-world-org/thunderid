@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/thunder-id/thunderid/internal/system/security"
 )
 
 // fakeSource is a test syncSource whose snapshot and error are settable between reads.
@@ -68,6 +70,27 @@ func TestSyncer_RefreshErrorKeepsLastKnownGood(t *testing.T) {
 	source.set(nil, errors.New("source unavailable"))
 	assert.Error(t, s.refresh(context.Background()))
 	assert.True(t, cache.isTokenRevoked("jti-1"), "a failed refresh must not empty the deny list")
+}
+
+func TestSyncer_RefreshFailureKeepsLastGoodSnapshotButEventuallyFailsClosed(t *testing.T) {
+	source := &fakeSource{entries: []revokedEntry{futureEntry("jti-1")}}
+	cache := newRevokedCache()
+	s := newSyncer(source, cache, time.Minute)
+	require.NoError(t, s.refresh(context.Background()))
+	enforcer := newEnforcerWithMaxAge(cache, time.Minute)
+	require.ErrorIs(t, enforcer.EnsureNotRevoked(context.Background(),
+		security.RevocationIdentity{JTI: "jti-1"}), errTokenRevoked)
+
+	source.set(nil, errors.New("source unavailable"))
+	require.Error(t, s.refresh(context.Background()))
+	assert.True(t, cache.isTokenRevoked("jti-1"), "failed refresh retains the last-known-good snapshot")
+
+	cache.mu.Lock()
+	cache.lastSuccessfulRefresh = time.Now().Add(-2 * time.Minute)
+	cache.mu.Unlock()
+	assert.ErrorIs(t, enforcer.EnsureNotRevoked(context.Background(),
+		security.RevocationIdentity{JTI: "active"}), errCacheStale,
+		"a retained but stale snapshot must not authorize requests")
 }
 
 func TestSyncer_StartRefreshesPeriodicallyThenStops(t *testing.T) {
