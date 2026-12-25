@@ -1087,6 +1087,9 @@ func (s *consentEnforcerService) buildPermissionsPurpose(
 	elements := permissionsToPurposeElements(authorizedPermissions)
 	purposeName := consent.PermissionPurposeName(appID)
 	purposeDescription := "Permission consent purpose for application " + appName
+	if slices.Contains(authorizedPermissions, "offline_access") {
+		purposeDescription += ". This also allows the application to access the user's data while they are signed out."
+	}
 
 	return &consent.ConsentPurpose{
 		Name:        purposeName,
