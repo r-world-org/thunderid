@@ -127,6 +127,16 @@ func (a *authAssertExecutor) Execute(ctx *providers.NodeContext) (*providers.Exe
 	}
 
 	if execResp.AuthUser.IsAuthenticated() {
+		if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+			common.RuntimeKeyOfflineAccessRequested) == "true" &&
+			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+				common.RuntimeKeyOfflineAccessConsentApproved) != "true" {
+			logger.Debug(ctx.Context, "Refusing offline access without an explicit consent decision")
+			execResp.Status = providers.ExecFailure
+			execResp.Error = &ErrConsentDenied
+			return execResp, nil
+		}
+
 		// Verify the assurance accumulated in this execution (whether from executed nodes or a
 		// loaded session snapshot) satisfies the request's acr_values and max_age before issuing
 		// an assertion.
