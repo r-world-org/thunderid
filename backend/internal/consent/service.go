@@ -40,6 +40,10 @@ type OfflineSessionTerminator interface {
 	TerminateByConsentID(ctx context.Context, consentID string) error
 }
 
+type OfflineConsentCascadeTerminator interface {
+	TerminateByConsentIDPermanently(ctx context.Context, consentID string) error
+}
+
 type InboundClientProvider interface {
 	// GetInboundClientAttributes returns the configured user attributes for a single inbound client,
 	// or ErrInboundClientNotFound if the inbound client does not exist.
@@ -284,7 +288,8 @@ func (c *consentService) GetResourceDependencies(
 // same ID. No other resource type takes part in a consent. The deletion of the resource is what is audited,
 // not each consent that goes with it.
 func (c *consentService) CascadeDeleteDependencies(
-	ctx context.Context, resourceType, id string) (int, error) {
+	ctx context.Context, resourceType, id string,
+) (int, error) {
 	switch resourceType {
 	case resourcedependency.ResourceTypeUser,
 		resourcedependency.ResourceTypeApplication,
@@ -293,11 +298,41 @@ func (c *consentService) CascadeDeleteDependencies(
 		return 0, nil
 	}
 
+	// Revoke offline grants before deleting the consent records. A deleted consent ID is never reused,
+	// so its revocation is terminal (unlike an editable consent withdrawal, which permits a later
+	// explicit re-consent on the same record). If revocation fails, do not delete the consent.
+	filter := ConsentFilter{}
+	if resourceType == resourcedependency.ResourceTypeUser {
+		filter.UserID = id
+	} else {
+		filter.GroupID = id
+	}
+	consents, err := c.consentStore.SearchConsents(ctx, filter)
+	if err != nil {
+		return 0, fmt.Errorf("failed to list consents before cascade deletion: %w", err)
+	}
+	var cascadeTerminator OfflineConsentCascadeTerminator
+	for _, record := range consents {
+		if record == nil || !hasApprovedOfflineAccess(record.Purposes) {
+			continue
+		}
+		if cascadeTerminator == nil {
+			var ok bool
+			cascadeTerminator, ok = c.offlineSessionTerminator.(OfflineConsentCascadeTerminator)
+			if !ok {
+				return 0, fmt.Errorf("permanent offline consent revocation is unavailable")
+			}
+		}
+		if err := cascadeTerminator.TerminateByConsentIDPermanently(ctx, record.ID); err != nil {
+			return 0, fmt.Errorf("failed to terminate offline grants for consent %s: %w", record.ID, err)
+		}
+	}
+
 	var deleted int64
-	err := c.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		var err error
-		deleted, err = c.consentStore.DeleteConsentsByEntity(txCtx, id)
-		return err
+	err = c.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		var deleteErr error
+		deleted, deleteErr = c.consentStore.DeleteConsentsByEntity(txCtx, id)
+		return deleteErr
 	})
 	if err != nil {
 		return 0, err
