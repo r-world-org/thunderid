@@ -212,7 +212,7 @@ func (ts *OfflineAccessPKCETestSuite) TearDownSuite() {
 	}
 }
 
-func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep) *testutils.FlowStep {
+func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep, approveOfflineAccess bool) *testutils.FlowStep {
 	ts.Require().NotNil(step.Data)
 	raw, ok := step.Data.AdditionalData["consentPrompt"].(string)
 	ts.Require().True(ok, "expected consentPrompt in flow additionalData")
@@ -238,7 +238,11 @@ func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep) *
 	for _, purpose := range purposes {
 		decision := purposeDecision{PurposeName: purpose.PurposeName, Approved: true}
 		for _, element := range append(append([]offlineConsentElement{}, purpose.Essential...), purpose.Optional...) {
-			decision.Elements = append(decision.Elements, elementDecision{Name: element.Name, Approved: true})
+			approved := true
+			if element.Name == "offline_access" {
+				approved = approveOfflineAccess
+			}
+			decision.Elements = append(decision.Elements, elementDecision{Name: element.Name, Approved: approved})
 		}
 		approved.Purposes = append(approved.Purposes, decision)
 	}
@@ -251,7 +255,7 @@ func (ts *OfflineAccessPKCETestSuite) approveConsent(step *testutils.FlowStep) *
 	return next
 }
 
-func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenResponse {
+func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE(approveOfflineAccess bool) *testutils.TokenResponse {
 	verifier, err := testutils.GenerateCodeVerifier()
 	ts.Require().NoError(err)
 	challenge := testutils.GenerateCodeChallenge(verifier)
@@ -285,7 +289,7 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenRespon
 	}, "action_001", initial.ChallengeToken)
 	ts.Require().NoError(err)
 	ts.Require().NotEqual("COMPLETE", credentials.FlowStatus, "first offline grant must request explicit consent")
-	completed := ts.approveConsent(credentials)
+	completed := ts.approveConsent(credentials, approveOfflineAccess)
 	ts.Require().Equal("COMPLETE", completed.FlowStatus)
 	ts.Require().NotEmpty(completed.Assertion)
 
@@ -299,7 +303,11 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenRespon
 	ts.Require().NoError(err)
 	ts.Require().Equal(http.StatusOK, tokenResult.StatusCode, string(tokenResult.Body))
 	ts.Require().NotNil(tokenResult.Token)
-	ts.Require().NotEmpty(tokenResult.Token.RefreshToken)
+	if approveOfflineAccess {
+		ts.Require().NotEmpty(tokenResult.Token.RefreshToken)
+	} else {
+		ts.Empty(tokenResult.Token.RefreshToken, "denying offline_access must not issue a refresh token")
+	}
 	return tokenResult.Token
 }
 
@@ -322,7 +330,7 @@ func (ts *OfflineAccessPKCETestSuite) refresh(refreshToken string) (int, map[str
 }
 
 func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRotatesAndRevokesRefreshFamily() {
-	initial := ts.authorizeWithPKCE()
+	initial := ts.authorizeWithPKCE(true)
 	initialAccess, err := testutils.DecodeJWT(initial.AccessToken)
 	ts.Require().NoError(err)
 	initialRefresh, err := testutils.DecodeJWT(initial.RefreshToken)
@@ -411,4 +419,28 @@ func (ts *OfflineAccessPKCETestSuite) TestAuthorizationCodePKCEOfflineAccessRota
 	status, familyReplay := ts.refresh(rotatedRefreshToken)
 	ts.Require().Equal(http.StatusBadRequest, status, "%v", familyReplay)
 	ts.Equal("invalid_grant", familyReplay["error"])
+
+	// Re-consent can establish a fresh offline family, while withdrawing the durable offline element
+	// must revoke that family and remove the OFFLINE session.
+	regranted := ts.authorizeWithPKCE(true)
+	regrantedAccess, err := testutils.DecodeJWT(regranted.AccessToken)
+	ts.Require().NoError(err)
+	regrantedSID, _ := regrantedAccess.Additional["sid"].(string)
+	ts.Require().NotEmpty(regrantedSID)
+	ts.Require().NotEmpty(regranted.RefreshToken)
+
+	withdrawn := ts.authorizeWithPKCE(false)
+	ts.Require().Empty(withdrawn.RefreshToken)
+	status, revokedByConsent := ts.refresh(regranted.RefreshToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "%v", revokedByConsent)
+	ts.Equal("invalid_grant", revokedByConsent["error"])
+
+	var afterWithdrawal testutils.SessionListView
+	status, raw, listErr = testutils.GetSessions(admin,
+		"/sessions?userId="+url.QueryEscape(ts.userID), &afterWithdrawal)
+	ts.Require().NoError(listErr)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	for _, listed := range afterWithdrawal.Sessions {
+		ts.NotEqual(regrantedSID, listed.ID, "withdrawing offline_access must terminate its OFFLINE session")
+	}
 }
