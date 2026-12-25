@@ -85,10 +85,6 @@ type participantRemover interface {
 	RemoveParticipant(ctx context.Context, tokenFamilyID, appID string, actor audit.Actor) error
 }
 
-type consentSessionTerminator interface {
-	TerminateByConsentID(ctx context.Context, consentID string) error
-}
-
 // revocationService implements RevocationServiceInterface.
 type revocationService struct {
 	jwtService          jwt.JWTServiceInterface
@@ -104,7 +100,6 @@ type revocationService struct {
 	// sessions removes the session participant of a family an explicit revocation revokes. It is nil until
 	// SetParticipantRemover binds it.
 	sessions        participantRemover
-	consentSessions consentSessionTerminator
 	logger   *log.Logger
 }
 
@@ -148,21 +143,6 @@ func newRevocationService(
 // Per RFC 7009: signature is verified but expiry is intentionally not checked (expired tokens remain
 // revocable). An invalid, unparseable, or unknown token is a successful no-op. A token issued to a
 // different client is rejected with invalid_grant.
-// RevokeConsent ends offline sessions established by a consent record the user withdrew.
-// Session termination revokes each participant's token family in the same transaction as deletion.
-func (s *revocationService) RevokeConsent(ctx context.Context, consentID string) error {
-	if consentID == "" {
-		return nil
-	}
-	if s.consentSessions == nil {
-		return fmt.Errorf("offline session termination is unavailable for consent revocation")
-	}
-	if err := s.consentSessions.TerminateByConsentID(ctx, consentID); err != nil {
-		return fmt.Errorf("failed to revoke offline sessions for withdrawn consent: %w", err)
-	}
-	return nil
-}
-
 func (s *revocationService) RevokeToken(
 	ctx context.Context, token, _, authenticatedClientID, appID string, actor audit.Actor,
 ) (RevokeOutcome, error) {
