@@ -2663,7 +2663,7 @@ func (suite *ServiceTestSuite) TestTerminateBySubject_JudgesExpiryOnTheRowItDele
 func offlineInput() CreateOfflineInput {
 	return CreateOfflineInput{
 		SessionID: "offline-1", OriginSessionID: "interactive-1", SubjectID: "user-1",
-		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline",
+		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline", ConsentID: "consent-1",
 		ClientInfo: ClientInfo{IP: "203.0.113.11", UserAgent: "Offline client"},
 	}
 }
@@ -2689,6 +2689,7 @@ func (suite *ServiceTestSuite) TestCreateOffline_RecordsIndependentSessionAndPar
 	suite.Require().NoError(err)
 	suite.Equal(TypeOffline, created.Type)
 	suite.Equal("interactive-1", created.OriginSessionID)
+	suite.Equal("consent-1", created.Properties.ConsentID)
 	suite.Equal("user-1", created.SubjectID)
 	suite.Equal("flow-1", created.FlowID)
 	suite.Equal(4, created.FlowVersion)
