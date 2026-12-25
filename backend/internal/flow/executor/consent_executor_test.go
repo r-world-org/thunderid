@@ -803,6 +803,24 @@ func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_AllApproved_Success
 
 // Consent decisions arrive as a JSON string through SanitizeStringMap. HTML entities in a purpose
 // name must reach the enforcer verbatim; unescaping here would corrupt a legitimate "&amp;" value.
+func (suite *ConsentExecutorTestSuite) TestSetConsentRuntimeData_OfflineAccessDenialIsDecidedButNotApproved() {
+	response := &providers.ExecutorResponse{RuntimeData: map[string]string{}}
+	consentRecord := &providers.Consent{
+		ID: "consent-offline-denied",
+		Purposes: []providers.ConsentPurposeItem{{
+			Name:     buildPermissionsPurposeName("app-123"),
+			Elements: []providers.ConsentElementApproval{{Name: "offline_access", IsUserApproved: false}},
+		}},
+	}
+
+	suite.executor.setConsentRuntimeData(response, "app-123", consentRecord)
+
+	suite.Equal("true", response.RuntimeData[common.RuntimeKeyOfflineAccessConsentDecided])
+	suite.NotContains(response.RuntimeData, common.RuntimeKeyOfflineAccessConsentApproved)
+	suite.NotContains(response.RuntimeData, common.RuntimeKeyOfflineAccessConsentID)
+	suite.NotContains(response.RuntimeData, common.RuntimeKeyOfflineAccessConsentExpiresAt)
+}
+
 func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_OfflineAccessRejectsOneTimeConsent() {
 	decisions := providers.ConsentDecisions{
 		Approved: true,

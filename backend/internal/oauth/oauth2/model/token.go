@@ -121,6 +121,9 @@ type TokenResponseDTO struct {
 	// IssuesRefreshToken marks a response whose grant path issues a refresh token although its grant
 	// type does not otherwise, subject to the client allowing the refresh token grant.
 	IssuesRefreshToken bool
+	// SuppressRefreshToken prevents the shared token service from issuing a refresh token even when
+	// the grant type normally does so. Used when an optional offline_access consent was explicitly denied.
+	SuppressRefreshToken bool
 	// RefreshableAuthorizationDetails holds the granted details the refresh token keeps: those of reusable types
 	// still on the version they were granted on. It is never returned to the client.
 	RefreshableAuthorizationDetails []providers.AuthorizationDetail
