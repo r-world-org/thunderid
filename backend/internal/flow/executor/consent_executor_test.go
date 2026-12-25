@@ -826,7 +826,7 @@ func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_OfflineAccessReject
 	suite.executor.Executor.(*coremock.ExecutorInterfaceMock).
 		On("HasRequiredInputs", ctx, mock.AnythingOfType("*providers.ExecutorResponse")).Return(true)
 	suite.mockConsentEnforcer.On("RecordConsent", mock.Anything, "default", "app-123", "user-123",
-		mock.AnythingOfType("*providers.ConsentDecisions"), mock.Anything, int64(86400), mock.Anything).
+		mock.AnythingOfType("*providers.ConsentDecisions"), mock.Anything, int64(1), mock.Anything).
 		Return(&providers.Consent{ID: "consent-offline", Status: providers.ConsentStatusActive}, nil)
 
 	resp, execErr := suite.executor.Execute(ctx)
