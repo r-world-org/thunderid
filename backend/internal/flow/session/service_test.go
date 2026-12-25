@@ -2628,6 +2628,61 @@ func (suite *ServiceTestSuite) TestTerminateBySubject_JudgesExpiryOnTheRowItDele
 	suite.Require().NoError(svc.TerminateBySubject(context.Background(), "user-1"))
 }
 
+// --- CreateOffline ---
+
+func offlineInput() CreateOfflineInput {
+	return CreateOfflineInput{
+		SessionID: "offline-1", OriginSessionID: "interactive-1", SubjectID: "user-1",
+		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline",
+		ClientInfo: ClientInfo{IP: "203.0.113.11", UserAgent: "Offline client"},
+	}
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_RecordsIndependentSessionAndParticipant() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeouts(suite.T())
+	runTx(m)
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
+		State: StateActive, IdleExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+	var created Session
+	m.store.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, sess Session) (bool, error) { created = sess; return true, nil })
+	var recorded Participant
+	m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, p Participant) (string, error) { recorded = p; return p.TokenFamilyID, nil })
+
+	err := svc.CreateOffline(context.Background(), offlineInput())
+
+	suite.Require().NoError(err)
+	suite.Equal(TypeOffline, created.Type)
+	suite.Equal("interactive-1", created.OriginSessionID)
+	suite.Equal("user-1", created.SubjectID)
+	suite.Equal("flow-1", created.FlowID)
+	suite.Equal(4, created.FlowVersion)
+	suite.True(created.AbsoluteExpiresAt.After(time.Now().Add(80 * 24 * time.Hour)))
+	suite.Equal("offline-1", recorded.SessionID)
+	suite.Equal("tfid-offline", recorded.TokenFamilyID)
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_RefusesNonInteractiveOrigin() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeouts(suite.T())
+	runTx(m)
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeOffline, SubjectID: "user-1", State: StateActive,
+		IdleExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+
+	err := svc.CreateOffline(context.Background(), offlineInput())
+
+	suite.Error(err)
+	m.store.AssertNotCalled(suite.T(), "Create", mock.Anything, mock.Anything)
+}
+
 // --- CreateDirect ---
 
 func directInput() CreateDirectInput {
