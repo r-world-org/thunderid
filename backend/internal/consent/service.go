@@ -190,19 +190,24 @@ func (c *consentService) UpdateConsent(
 	// Revoke offline grants before persisting a withdrawal. If revocation fails, the update fails
 	// closed and the previously recorded consent remains unchanged; if persistence later fails,
 	// the grant stays revoked, which is the safe direction.
-	if consentID != "" && validateConsentRequest(consent) == nil &&
-		c.offlineSessionTerminator != nil && !hasDurableOfflineAccess(consent.Purposes, consent.Properties) {
+	if consentID != "" && validateConsentRequest(consent) == nil && c.offlineSessionTerminator != nil {
 		existing, readErr := c.consentStore.GetConsent(ctx, consentID)
 		if readErr == nil && hasDurableOfflineAccess(existing.Purposes, existing.Properties) {
-			if revokeErr := c.offlineSessionTerminator.TerminateByConsentID(ctx, consentID); revokeErr != nil {
-				c.logger.Error(ctx, "Failed to revoke offline grants after consent withdrawal",
-					log.String("consentID", consentID), log.Error(revokeErr))
-				svcErr := &tidcommon.InternalServerError
-				c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
-				return nil, svcErr
+			// Any loss of durable approval or change to its validity window invalidates the old grant.
+			// A later explicit re-consent can establish a fresh grant against the new decision.
+			withdrawsGrant := !hasDurableOfflineAccess(consent.Purposes, consent.Properties) ||
+				existing.ValidityTime != consent.ValidityTime
+			if withdrawsGrant {
+				if revokeErr := c.offlineSessionTerminator.TerminateByConsentID(ctx, consentID); revokeErr != nil {
+					c.logger.Error(ctx, "Failed to revoke offline grants after consent change",
+						log.String("consentID", consentID), log.Error(revokeErr))
+					svcErr := &tidcommon.InternalServerError
+					c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
+					return nil, svcErr
+				}
 			}
 		} else if readErr != nil && !errors.Is(readErr, errConsentNotFound) {
-			c.logger.Error(ctx, "Failed to inspect consent before offline grant withdrawal",
+			c.logger.Error(ctx, "Failed to inspect consent before offline grant change",
 				log.String("consentID", consentID), log.Error(readErr))
 			svcErr := &tidcommon.InternalServerError
 			c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
