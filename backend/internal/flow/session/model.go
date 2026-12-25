@@ -90,6 +90,7 @@ const (
 type TerminatedSession struct {
 	SessionID    string
 	SubjectID    string
+	Type         Type
 	Participants []Participant
 	Reason       TerminationReason
 	// Bulk marks a session ended with others in one call, such as all of a subject's sessions. A listener that
