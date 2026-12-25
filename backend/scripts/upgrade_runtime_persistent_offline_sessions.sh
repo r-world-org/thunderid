@@ -46,7 +46,7 @@ case "$TYPE" in
     fi
     column_exists="$(psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
       -U "$USERNAME" -d "$NAME" -Atqc \
-      "SELECT 1 FROM information_schema.columns WHERE table_name = 'SESSION' AND column_name = 'origin_session_id' LIMIT 1;")"
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'SESSION' AND column_name = 'ORIGIN_SESSION_ID' LIMIT 1;")"
     if [[ "$column_exists" == "1" ]]; then
       echo "OFFLINE session schema is already present; no changes made."
       exit 0
