@@ -51,7 +51,9 @@ type RefreshTokenRevokerInterface interface {
 	// RevokeRefreshToken records the refresh token's jti on the deny list with the refresh_rotation
 	// reason. expiryTime is the token's original expiry, which bounds the deny-list entry's lifetime.
 	// An empty jti is a no-op.
-	RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) error
+	// RevokeRefreshToken atomically consumes the refresh token JTI. inserted is false when another
+	// concurrent request already consumed it, which is treated as replay.
+	RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) (inserted bool, err error)
 }
 
 // CriteriaRevokerInterface is the narrow seam for criteria-based (many-token) revocation: it
@@ -99,7 +101,7 @@ type revocationService struct {
 	maxEntriesPerChange int
 	// sessions removes the session participant of a family an explicit revocation revokes. It is nil until
 	// SetParticipantRemover binds it.
-	sessions        participantRemover
+	sessions participantRemover
 	logger   *log.Logger
 }
 
@@ -187,7 +189,7 @@ func (s *revocationService) RevokeToken(
 		RevokedAt:        time.Now().UTC(),
 		ExpiryTime:       extractExpiryTime(payload).Add(s.validationLeeway),
 	}
-	if err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
+	if _, err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
 		return RevokeOutcomeRevoked, fmt.Errorf("failed to record token revocation: %w", err)
 	}
 
@@ -209,10 +211,10 @@ func (s *revocationService) RevokeToken(
 
 // RevokeRefreshToken records a refresh token on the deny list with the refresh_rotation reason,
 // enforcing single-use on rotation. The token was already validated by the refresh grant, so no
-// signature or ownership check is repeated here. An empty jti is a no-op.
-func (s *revocationService) RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) error {
+// signature or ownership check is repeated here. An empty JTI is not consumed and returns false.
+func (s *revocationService) RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) (bool, error) {
 	if jti == "" {
-		return nil
+		return false, nil
 	}
 	revoked := RevokedToken{
 		JTI:              jti,
@@ -220,11 +222,14 @@ func (s *revocationService) RevokeRefreshToken(ctx context.Context, jti string, 
 		RevokedAt:        time.Now().UTC(),
 		ExpiryTime:       expiryTime.Add(s.validationLeeway),
 	}
-	if err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
-		return fmt.Errorf("failed to record refresh token revocation: %w", err)
+	inserted, err := s.store.InsertRevokedToken(ctx, revoked)
+	if err != nil {
+		return false, fmt.Errorf("failed to record refresh token revocation: %w", err)
 	}
-	s.logger.Debug(ctx, "Revoked refresh token")
-	return nil
+	if inserted {
+		s.logger.Debug(ctx, "Revoked refresh token")
+	}
+	return inserted, nil
 }
 
 // RevokeTokenFamily records a terminal revocation of the token family (one authorization grant)

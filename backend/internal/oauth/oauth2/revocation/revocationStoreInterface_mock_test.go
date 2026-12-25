@@ -48,20 +48,29 @@ func (_m *revocationStoreInterfaceMock) EXPECT() *revocationStoreInterfaceMock_E
 }
 
 // InsertRevokedToken provides a mock function for the type revocationStoreInterfaceMock
-func (_mock *revocationStoreInterfaceMock) InsertRevokedToken(ctx context.Context, token RevokedToken) error {
+func (_mock *revocationStoreInterfaceMock) InsertRevokedToken(ctx context.Context, token RevokedToken) (bool, error) {
 	ret := _mock.Called(ctx, token)
 
 	if len(ret) == 0 {
 		panic("no return value specified for InsertRevokedToken")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) error); ok {
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) (bool, error)); ok {
+		return returnFunc(ctx, token)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) bool); ok {
 		r0 = returnFunc(ctx, token)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(bool)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, RevokedToken) error); ok {
+		r1 = returnFunc(ctx, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // revocationStoreInterfaceMock_InsertRevokedToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertRevokedToken'
@@ -94,12 +103,12 @@ func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) Run(run func(ctx
 	return _c
 }
 
-func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) Return(err error) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
-	_c.Call.Return(err)
+func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) Return(b bool, err error) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
+	_c.Call.Return(b, err)
 	return _c
 }
 
-func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) RunAndReturn(run func(ctx context.Context, token RevokedToken) error) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
+func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) RunAndReturn(run func(ctx context.Context, token RevokedToken) (bool, error)) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
 	_c.Call.Return(run)
 	return _c
 }

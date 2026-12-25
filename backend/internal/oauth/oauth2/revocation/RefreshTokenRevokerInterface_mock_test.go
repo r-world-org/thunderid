@@ -48,20 +48,29 @@ func (_m *RefreshTokenRevokerInterfaceMock) EXPECT() *RefreshTokenRevokerInterfa
 }
 
 // RevokeRefreshToken provides a mock function for the type RefreshTokenRevokerInterfaceMock
-func (_mock *RefreshTokenRevokerInterfaceMock) RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) error {
+func (_mock *RefreshTokenRevokerInterfaceMock) RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) (bool, error) {
 	ret := _mock.Called(ctx, jti, expiryTime)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RevokeRefreshToken")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) error); ok {
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, jti, expiryTime)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) bool); ok {
 		r0 = returnFunc(ctx, jti, expiryTime)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(bool)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time) error); ok {
+		r1 = returnFunc(ctx, jti, expiryTime)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RevokeRefreshToken'
@@ -100,12 +109,12 @@ func (_c *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call) Run(run func
 	return _c
 }
 
-func (_c *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call) Return(err error) *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call {
-	_c.Call.Return(err)
+func (_c *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call) Return(inserted bool, err error) *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call {
+	_c.Call.Return(inserted, err)
 	return _c
 }
 
-func (_c *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call) RunAndReturn(run func(ctx context.Context, jti string, expiryTime time.Time) error) *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call {
+func (_c *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call) RunAndReturn(run func(ctx context.Context, jti string, expiryTime time.Time) (bool, error)) *RefreshTokenRevokerInterfaceMock_RevokeRefreshToken_Call {
 	_c.Call.Return(run)
 	return _c
 }
