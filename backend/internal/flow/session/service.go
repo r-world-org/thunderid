@@ -46,6 +46,12 @@ type OfflineSessionCreator interface {
 	CreateOffline(ctx context.Context, in CreateOfflineInput) error
 }
 
+// OfflineSessionTerminator discards an offline session whose token issuance did not complete. It revokes
+// the participant's family and deletes the session atomically through the existing termination path.
+type OfflineSessionTerminator interface {
+	TerminateOffline(ctx context.Context, sessionID string) error
+}
+
 type Service interface {
 	// Resolve returns the live session for the given flow, or nil when none applies: no or expired
 	// session, a session from a different flow, or one established at an incompatible flow version.
@@ -510,6 +516,25 @@ func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) erro
 
 	s.auditCreation(ctx, created, in.SubjectCategory, participant)
 	s.logger.Debug(ctx, "Recorded offline session", log.String("originSessionID", in.OriginSessionID))
+	return nil
+}
+
+// TerminateOffline discards an offline session through the existing transaction, family revocation,
+// audit and termination-listener path. It is used when token issuance fails after the session was created.
+func (s *service) TerminateOffline(ctx context.Context, sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	sess, err := s.store.GetByID(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to load offline session for cleanup: %w", err)
+	}
+	if sess == nil || sess.Type != TypeOffline {
+		return nil
+	}
+	if _, err := s.terminateSessions(ctx, []Session{*sess}, nil, TerminationReasonGrantRevoked, false); err != nil {
+		return fmt.Errorf("failed to discard offline session: %w", err)
+	}
 	return nil
 }
 
