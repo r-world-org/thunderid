@@ -228,9 +228,18 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenRespon
 	verifier, err := testutils.GenerateCodeVerifier()
 	ts.Require().NoError(err)
 	challenge := testutils.GenerateCodeChallenge(verifier)
-	resp, err := testutils.InitiateAuthorizationFlowWithPKCE(
-		offlineAccessClientID, offlineAccessRedirectURI, "code", "openid offline_access",
-		"offline-access-pkce-state", "", challenge, "S256")
+	params := url.Values{}
+	params.Set("client_id", offlineAccessClientID)
+	params.Set("redirect_uri", offlineAccessRedirectURI)
+	params.Set("response_type", "code")
+	params.Set("scope", "openid offline_access")
+	params.Set("state", "offline-access-pkce-state")
+	params.Set("code_challenge", challenge)
+	params.Set("code_challenge_method", "S256")
+	params.Set("prompt", "consent")
+	req, err := http.NewRequest(http.MethodGet, testutils.TestServerURL+"/oauth2/authorize?"+params.Encode(), nil)
+	ts.Require().NoError(err)
+	resp, err := ts.client.Do(req)
 	ts.Require().NoError(err)
 	defer resp.Body.Close()
 	ts.Require().Equal(http.StatusFound, resp.StatusCode)
