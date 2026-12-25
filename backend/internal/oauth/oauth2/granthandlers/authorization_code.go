@@ -5,6 +5,7 @@ package granthandlers
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -221,6 +222,13 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 
 	accessTokenScopes = compactPermissionScopes(accessTokenScopes, oidcScopes, targetRS)
 
+	// A one-off detail is not carried on the refresh token.
+	refreshableDetails, errResp := refreshableAuthorizationDetails(ctx, h.authzDetails,
+		authCode.AuthorizationDetails)
+	if errResp != nil {
+		return nil, errResp
+	}
+
 	sessionID := authCode.SessionID
 	var sessionDeadline time.Time
 	offlineRequested := grantType == providers.GrantTypeAuthorizationCode &&
@@ -253,7 +261,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		}
 		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
 			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
-			SubjectCategory: authCode.SubjectCategory, AppID: oauthApp.ID, TokenFamilyID: authCode.TokenFamilyID,
+			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: authCode.TokenFamilyID,
 		}); createErr != nil {
 			return nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
 		}
@@ -309,13 +317,6 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 
 	// The refresh token preserves this single audience for continuity.
 	accessToken.OriginalAudiences = accessTokenAudiences
-
-	// A one-off detail is not carried on the refresh token.
-	refreshableDetails, errResp := refreshableAuthorizationDetails(ctx, h.authzDetails,
-		authCode.AuthorizationDetails)
-	if errResp != nil {
-		return nil, errResp
-	}
 
 	// Build token response
 	tokenResponse := &model.TokenResponseDTO{
