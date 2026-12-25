@@ -1271,6 +1271,12 @@ func (as *authorizeService) mintAuthorizationCode(ctx context.Context, authID st
 		if claims.authorizedPermissions != "" {
 			authRequestCtx.OAuthParameters.PermissionScopes = utils.ParseStringArray(
 				claims.authorizedPermissions, " ")
+			// offline_access is a standard OIDC scope, even though the existing consent UI presents
+			// its approval in the application permissions purpose.
+			authRequestCtx.OAuthParameters.PermissionScopes = slices.DeleteFunc(
+				authRequestCtx.OAuthParameters.PermissionScopes,
+				func(scope string) bool { return scope == oauth2const.ScopeOfflineAccess },
+			)
 		} else {
 			// Clear permission scopes if no authorized permissions in assertion.
 			authRequestCtx.OAuthParameters.PermissionScopes = []string{}
