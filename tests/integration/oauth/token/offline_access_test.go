@@ -126,6 +126,7 @@ func (ts *OfflineAccessPKCETestSuite) SetupSuite() {
 		"authFlowId":                ts.authFlowID,
 		"isRegistrationFlowEnabled": false,
 		"allowedUserTypes":          []string{"offline-access-pkce-person"},
+		"assertion":                 map[string]interface{}{"userAttributes": []string{"email"}},
 		"loginConsent":              map[string]interface{}{"validityPeriod": 3600},
 		"inboundAuthConfig": []map[string]interface{}{
 			{"type": "oauth2", "config": map[string]interface{}{
@@ -232,7 +233,7 @@ func (ts *OfflineAccessPKCETestSuite) authorizeWithPKCE() *testutils.TokenRespon
 	params.Set("client_id", offlineAccessClientID)
 	params.Set("redirect_uri", offlineAccessRedirectURI)
 	params.Set("response_type", "code")
-	params.Set("scope", "openid offline_access")
+	params.Set("scope", "openid email offline_access")
 	params.Set("state", "offline-access-pkce-state")
 	params.Set("code_challenge", challenge)
 	params.Set("code_challenge_method", "S256")
