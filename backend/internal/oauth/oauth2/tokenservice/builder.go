@@ -477,6 +477,9 @@ func (tb *tokenBuilder) buildAccessTokenClaims(
 		claims[constants.ClaimIDP] = ctx.SourceIDP
 	}
 
+	if ctx.SessionID != "" {
+		claims[constants.ClaimSessionID] = ctx.SessionID
+	}
 	if ctx.AuthTime > 0 {
 		claims[constants.ClaimAuthTime] = ctx.AuthTime
 	}
