@@ -125,5 +125,8 @@ func newTimeouts(cfg Config, limits deploymentLimits) resolvedTimeouts {
 	if t.ActivityRefresh >= t.Idle {
 		t.ActivityRefresh = t.Idle / 2
 	}
+	if t.ActivityRefresh >= t.OfflineIdle {
+		t.ActivityRefresh = min(t.ActivityRefresh, t.OfflineIdle/2)
+	}
 	return t
 }
