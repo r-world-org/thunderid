@@ -321,6 +321,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		DPoPJkt:              dpop.GetJkt(ctx),
 		TokenFamilyID:        tokenFamilyID,
 		ConsentID:            authCode.ConsentID,
+		SessionID:            sessionID,
 		SubjectEntityID:      authCode.SubjectID,
 		SubjectCategory:      authCode.SubjectCategory,
 		AuthorizationDetails: authorizationDetails,
