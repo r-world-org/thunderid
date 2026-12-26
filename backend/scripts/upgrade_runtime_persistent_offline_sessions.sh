@@ -44,26 +44,50 @@ case "$TYPE" in
       echo "PostgreSQL requires -host, -port, -name, -username and PGPASSWORD in the environment." >&2
       exit 1
     fi
-    column_exists="$(psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+    legacy_table_exists="$(psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
       -U "$USERNAME" -d "$NAME" -Atqc \
-      "SELECT 1 FROM information_schema.columns WHERE table_name = 'SESSION' AND column_name = 'origin_session_id' LIMIT 1;")"
-    if [[ "$column_exists" == "1" ]]; then
-      echo "OFFLINE session schema is already present; no changes made."
-      exit 0
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'SSO_SESSION' LIMIT 1;")"
+    if [[ "$legacy_table_exists" == "1" ]]; then
+      unified_table_exists="$(psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+        -U "$USERNAME" -d "$NAME" -Atqc \
+        "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'SESSION' LIMIT 1;")"
+      if [[ "$unified_table_exists" == "1" ]]; then
+        echo "Both legacy SSO_SESSION and unified SESSION tables exist; refusing ambiguous migration." >&2
+        exit 1
+      fi
+      psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+        -U "$USERNAME" -d "$NAME" -f "$SCHEMA_DIR/postgres-upgrade-v101-sessions.sql"
+    else
+      column_exists="$(psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+        -U "$USERNAME" -d "$NAME" -Atqc \
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'SESSION' AND column_name = 'origin_session_id' LIMIT 1;")"
+      if [[ "$column_exists" == "1" ]]; then
+        echo "OFFLINE session schema is already present; no changes made."
+        exit 0
+      fi
+      psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
+        -U "$USERNAME" -d "$NAME" -f "$SCHEMA_DIR/postgres-upgrade-offline-sessions.sql"
     fi
-    psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" \
-      -U "$USERNAME" -d "$NAME" -f "$SCHEMA_DIR/postgres-upgrade-offline-sessions.sql"
     ;;
   sqlite)
     if [[ -z "$DB_PATH" || ! -f "$DB_PATH" ]]; then
       echo "SQLite requires an existing database file via -path." >&2
       exit 1
     fi
-    if sqlite3 "$DB_PATH" "PRAGMA table_info('SESSION');" | awk -F'|' '$2 == "ORIGIN_SESSION_ID" { found=1 } END { exit !found }'; then
+    legacy_table_exists="$(sqlite3 "$DB_PATH" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='SSO_SESSION';")"
+    if [[ "$legacy_table_exists" == "1" ]]; then
+      unified_table_exists="$(sqlite3 "$DB_PATH" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='SESSION';")"
+      if [[ "$unified_table_exists" == "1" ]]; then
+        echo "Both legacy SSO_SESSION and unified SESSION tables exist; refusing ambiguous migration." >&2
+        exit 1
+      fi
+      sqlite3 -bail "$DB_PATH" < "$SCHEMA_DIR/sqlite-upgrade-v101-sessions.sql"
+    elif sqlite3 "$DB_PATH" "PRAGMA table_info('SESSION');" | awk -F'|' '$2 == "ORIGIN_SESSION_ID" { found=1 } END { exit !found }'; then
       echo "OFFLINE session schema is already present; no changes made."
       exit 0
+    else
+      sqlite3 -bail "$DB_PATH" < "$SCHEMA_DIR/sqlite-upgrade-offline-sessions.sql"
     fi
-    sqlite3 -bail "$DB_PATH" < "$SCHEMA_DIR/sqlite-upgrade-offline-sessions.sql"
     ;;
   *)
     echo "Unsupported database type: $TYPE" >&2
