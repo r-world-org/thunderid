@@ -6621,12 +6621,11 @@ func (suite *ServiceTestSuite) TestFlowValidations_RequireTheApplicationActionIn
 	}
 }
 
-
 func (suite *ServiceTestSuite) TestOfflineAccessPolicy_RoundTripsApplicationOAuthConfig() {
 	input := &providers.InboundAuthConfigWithSecret{
 		Type: providers.OAuthInboundAuthType,
 		OAuthConfig: &providers.OAuthConfigWithSecret{
-			ClientID: "offline-client",
+			ClientID:           "offline-client",
 			AllowOfflineAccess: true,
 		},
 	}

@@ -160,10 +160,10 @@ func (p Policy) Evaluate(ctx context.Context, provider providers.AuthorizationPr
 	request := providers.AccessEvaluationsRequest{}
 	for _, scope := range scopes {
 		request.Evaluations = append(request.Evaluations, providers.AccessEvaluationRequest{
-			Subject: providers.Subject{ID: p.ApplicationID, Category: providers.EntityCategoryApp.String()},
+			Subject:        providers.Subject{ID: p.ApplicationID, Category: providers.EntityCategoryApp.String()},
 			ResourceServer: providers.AccessEvaluationResourceServer{ID: rs.ID},
-			Permission: providers.Permission{Name: scope},
-			OUID: p.OrganizationUnitID,
+			Permission:     providers.Permission{Name: scope},
+			OUID:           p.OrganizationUnitID,
 		})
 	}
 	result, err := provider.EvaluateAccessBatch(ctx, request)

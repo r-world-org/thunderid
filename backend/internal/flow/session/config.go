@@ -17,8 +17,8 @@ import (
 // Config is the value of the server-config "session" section: how long an SSO session lasts.
 // Durations are in seconds; an omitted value takes its default.
 type Config struct {
-	IdleTimeoutSeconds            int64 `json:"idleTimeoutSeconds,omitempty"     yaml:"idleTimeoutSeconds,omitempty"`
-	AbsoluteTimeoutSeconds        int64 `json:"absoluteTimeoutSeconds,omitempty" yaml:"absoluteTimeoutSeconds,omitempty"`
+	IdleTimeoutSeconds     int64 `json:"idleTimeoutSeconds,omitempty"     yaml:"idleTimeoutSeconds,omitempty"`
+	AbsoluteTimeoutSeconds int64 `json:"absoluteTimeoutSeconds,omitempty" yaml:"absoluteTimeoutSeconds,omitempty"`
 
 	OfflineIdleTimeoutSeconds     int64 `json:"offlineIdleTimeoutSeconds,omitempty" yaml:"offlineIdleTimeoutSeconds,omitempty"`         //nolint:lll // Preserve the JSON and YAML wire names.
 	OfflineAbsoluteTimeoutSeconds int64 `json:"offlineAbsoluteTimeoutSeconds,omitempty" yaml:"offlineAbsoluteTimeoutSeconds,omitempty"` //nolint:lll // Preserve the JSON and YAML wire names.

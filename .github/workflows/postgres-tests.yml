@@ -1,9 +1,25 @@
-name: PLN-20 frontend format and test diagnostic
+name: PLN-20 final targeted format and test diagnostic
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  format-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Format final config field
+        run: |
+          gofmt -w backend/internal/system/config/config.go
+          echo FORMAT_DIFF_BEGIN
+          git diff --no-ext-diff -- backend/internal/system/config/config.go
+          echo FORMAT_DIFF_END
+          sha256sum backend/internal/system/config/config.go
+          awk '/DelegatedApplications[[:space:]]+\[\]DelegatedApplicationPolicy/ {if(length($0)+7>120) exit 1; found=1} END {if(!found) exit 1}' backend/internal/system/config/config.go
   validate-frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -27,14 +43,17 @@ jobs:
       - uses: ./.github/actions/setup-turbo-cache
       - name: Build package dependencies
         run: pnpm --dir frontend build:packages --summarize
-      - name: Native frontend formatter
+      - name: Native frontend formatter and exact files
         run: |
-          pnpm format:fix
-          echo FRONTEND_FORMAT_DIFF_BEGIN
-          git diff --no-ext-diff -- frontend
-          echo FRONTEND_FORMAT_DIFF_END
+          pnpm exec prettier --write --config frontend/prettier.config.js --ignore-path frontend/.prettierignore frontend/packages/configure-applications/src/components/edit-application/advanced-settings/__tests__/OAuth2ConfigSection.test.tsx frontend/packages/configure-sessions/src/components/SessionItem.tsx frontend/packages/configure-settings/src/hooks/__tests__/useSessionTimeoutsDraft.test.ts frontend/packages/configure-settings/src/hooks/useSessionTimeoutsDraft.ts
+          for file in frontend/packages/configure-applications/src/components/edit-application/advanced-settings/__tests__/OAuth2ConfigSection.test.tsx frontend/packages/configure-sessions/src/components/SessionItem.tsx frontend/packages/configure-settings/src/hooks/__tests__/useSessionTimeoutsDraft.test.ts frontend/packages/configure-settings/src/hooks/useSessionTimeoutsDraft.ts; do
+            echo "FRONTEND_FILE_BEGIN $file"
+            sha256sum "$file"
+            base64 -w 120 "$file"
+            echo "FRONTEND_FILE_END $file"
+          done
           pnpm format:check
       - name: Verify session timeouts
-        run: pnpm --filter @thunderid/configure-settings test src/hooks/__tests__/useSessionTimeoutsDraft.test.ts src/components/sessions/__tests__/SessionTimeoutsCard.test.tsx
+        run: pnpm --filter @thunderid/configure-settings exec vitest run src/hooks/__tests__/useSessionTimeoutsDraft.test.ts src/components/sessions/__tests__/SessionTimeoutsCard.test.tsx
       - name: Verify package lint
-        run: pnpm --filter @thunderid/configure-settings lint
+        run: pnpm turbo run lint --filter=@thunderid/configure-settings --filter=@thunderid/configure-applications --filter=@thunderid/configure-sessions

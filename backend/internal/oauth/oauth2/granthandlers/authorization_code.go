@@ -386,7 +386,7 @@ func (h *authorizationCodeGrantHandler) prepareCodeSession(ctx context.Context, 
 	if offlineRequested {
 		if h.enforcementService == nil {
 			return "", "", time.Time{}, nil, &model.ErrorResponse{
-				Error: constants.ErrorServerError,
+				Error:            constants.ErrorServerError,
 				ErrorDescription: "Offline grant revocation enforcement is unavailable",
 			}
 		}
