@@ -261,7 +261,7 @@ func (suite *ConsentExecutorTestSuite) assertNoPromptWithoutConsentRuntimeData(
 
 func (suite *ConsentExecutorTestSuite) TestExecute_NoInputs_ForceRepromptFromRuntimeData() {
 	ctx := buildConsentNodeContext()
-	ctx.RuntimeData[common.RuntimeKeyForceConsentReprompt] = "true"
+	ctx.RuntimeData[common.RuntimeKeyForceConsentReprompt] = dataValueTrue
 	suite.setupDefaultAuthnProviderMocks()
 
 	suite.executor.Executor.(*coremock.ExecutorInterfaceMock).

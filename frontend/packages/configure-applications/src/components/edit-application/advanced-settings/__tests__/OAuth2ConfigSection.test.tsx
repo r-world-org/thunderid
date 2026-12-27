@@ -114,11 +114,13 @@ describe('OAuth2ConfigSection', () => {
       const onOAuth2ConfigChange = vi.fn();
       const {rerender} = render(
         <OAuth2ConfigSection
-          oauth2Config={{
-            grantTypes: ['authorization_code'],
-            responseTypes: ['code'],
-            allowOfflineAccess: false,
-          } as OAuth2Config}
+          oauth2Config={
+            {
+              grantTypes: ['authorization_code'],
+              responseTypes: ['code'],
+              allowOfflineAccess: false,
+            } as OAuth2Config
+          }
           onOAuth2ConfigChange={onOAuth2ConfigChange}
         />,
       );
@@ -130,7 +132,9 @@ describe('OAuth2ConfigSection', () => {
 
       rerender(
         <OAuth2ConfigSection
-          oauth2Config={{grantTypes: ['client_credentials'], responseTypes: [], allowOfflineAccess: false} as OAuth2Config}
+          oauth2Config={
+            {grantTypes: ['client_credentials'], responseTypes: [], allowOfflineAccess: false} as OAuth2Config
+          }
           onOAuth2ConfigChange={onOAuth2ConfigChange}
         />,
       );

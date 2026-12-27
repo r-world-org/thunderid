@@ -10,16 +10,39 @@ import useSessionTimeoutsDraft, {isSessionDeclarative} from '../useSessionTimeou
 const data: SessionConfigResponse = {
   readOnly: {},
   writable: {absoluteTimeoutSeconds: 43200},
-  default: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 86400, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000},
-  merged: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000},
+  default: {
+    idleTimeoutSeconds: 7200,
+    absoluteTimeoutSeconds: 86400,
+    offlineIdleTimeoutSeconds: 2592000,
+    offlineAbsoluteTimeoutSeconds: 7776000,
+  },
+  merged: {
+    idleTimeoutSeconds: 7200,
+    absoluteTimeoutSeconds: 43200,
+    offlineIdleTimeoutSeconds: 2592000,
+    offlineAbsoluteTimeoutSeconds: 7776000,
+  },
 };
 
 describe('useSessionTimeoutsDraft', () => {
   it('shows the merged values and which of them are set here', () => {
     const {result} = renderHook(() => useSessionTimeoutsDraft(data));
 
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
-    expect(result.current.custom).toEqual({idleTimeoutSeconds: false, absoluteTimeoutSeconds: true, offlineIdleTimeoutSeconds: false, offlineAbsoluteTimeoutSeconds: false});
+    expect(result.current.values).toEqual({
+      idleTimeoutSeconds: 7200,
+
+      absoluteTimeoutSeconds: 43200,
+
+      offlineIdleTimeoutSeconds: 2592000,
+
+      offlineAbsoluteTimeoutSeconds: 7776000,
+    });
+    expect(result.current.custom).toEqual({
+      idleTimeoutSeconds: false,
+      absoluteTimeoutSeconds: true,
+      offlineIdleTimeoutSeconds: false,
+      offlineAbsoluteTimeoutSeconds: false,
+    });
     expect(result.current.dirty).toBe(false);
     expect(result.current.errors).toEqual({});
   });
@@ -193,7 +216,12 @@ describe('useSessionTimeoutsDraft', () => {
     rerender({section: {...data, readOnly: {absoluteTimeoutSeconds: 43200}, writable: {}}});
 
     expect(result.current.dirty).toBe(false);
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
+    expect(result.current.values).toEqual({
+      idleTimeoutSeconds: 7200,
+      absoluteTimeoutSeconds: 43200,
+      offlineIdleTimeoutSeconds: 2592000,
+      offlineAbsoluteTimeoutSeconds: 7776000,
+    });
   });
 
   // While a declarative resource sets the section, it is what is set here; the writable layer is ignored.
@@ -203,18 +231,43 @@ describe('useSessionTimeoutsDraft', () => {
         ...data,
         readOnly: {idleTimeoutSeconds: 3600},
         writable: {absoluteTimeoutSeconds: 43200},
-        merged: {idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800},
+        merged: {
+          ...data.merged,
+          idleTimeoutSeconds: 3600,
+          absoluteTimeoutSeconds: 28800,
+        },
       }),
     );
 
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
-    expect(result.current.custom).toEqual({idleTimeoutSeconds: true, absoluteTimeoutSeconds: false, offlineIdleTimeoutSeconds: false, offlineAbsoluteTimeoutSeconds: false});
+    expect(result.current.values).toEqual({
+      idleTimeoutSeconds: 3600,
+
+      absoluteTimeoutSeconds: 28800,
+
+      offlineIdleTimeoutSeconds: 2592000,
+
+      offlineAbsoluteTimeoutSeconds: 7776000,
+    });
+    expect(result.current.custom).toEqual({
+      idleTimeoutSeconds: true,
+      absoluteTimeoutSeconds: false,
+      offlineIdleTimeoutSeconds: false,
+      offlineAbsoluteTimeoutSeconds: false,
+    });
   });
 
   it('shows nothing set while the section loads', () => {
     const {result} = renderHook(() => useSessionTimeoutsDraft(undefined));
 
-    expect(result.current.custom).toEqual({idleTimeoutSeconds: false, absoluteTimeoutSeconds: false, offlineIdleTimeoutSeconds: false, offlineAbsoluteTimeoutSeconds: false});
+    expect(result.current.custom).toEqual({
+      idleTimeoutSeconds: false,
+
+      absoluteTimeoutSeconds: false,
+
+      offlineIdleTimeoutSeconds: false,
+
+      offlineAbsoluteTimeoutSeconds: false,
+    });
     expect(result.current.dirty).toBe(false);
   });
 });

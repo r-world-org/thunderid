@@ -222,46 +222,9 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		return nil, errResp
 	}
 
-	// The refresh token is bound to exactly one resource server audience. When the request supplies
-	// a resource it must match that audience; when omitted, the bound audience is reused.
-	if len(refreshTokenClaims.Audiences) != 1 {
-		return nil, &model.ErrorResponse{
-			Error:            constants.ErrorInvalidGrant,
-			ErrorDescription: "Refresh token is not bound to a single resource server",
-		}
-	}
-	audience := refreshTokenClaims.Audiences[0]
-	if len(tokenRequest.Resources) > 1 {
-		return nil, &model.ErrorResponse{
-			Error:            constants.ErrorInvalidTarget,
-			ErrorDescription: "Only a single resource parameter is supported",
-		}
-	}
-	if len(tokenRequest.Resources) == 1 && tokenRequest.Resources[0] != audience {
-		return nil, &model.ErrorResponse{
-			Error:            constants.ErrorInvalidTarget,
-			ErrorDescription: "Requested resource does not match the refresh token audience",
-		}
-	}
-	audiences := []string{audience}
-
-	// Resolve hierarchy before narrowing. A client_id audience denotes an unbound OIDC-only grant.
-	var targetRS *providers.ResourceServer
-	if audience != tokenRequest.ClientID {
-		resolved, rsErr := h.resourceService.GetResourceServerByIdentifier(ctx, audience)
-		if rsErr != nil {
-			if rsErr.Type == tidcommon.ServerErrorType {
-				return nil, &model.ErrorResponse{
-					Error:            constants.ErrorServerError,
-					ErrorDescription: "Failed to resolve resource server",
-				}
-			}
-			return nil, &model.ErrorResponse{
-				Error:            constants.ErrorInvalidTarget,
-				ErrorDescription: "The resource server bound to the refresh token no longer exists",
-			}
-		}
-		targetRS = resolved
+	audiences, targetRS, errResp := h.resolveRefreshAudience(ctx, tokenRequest, refreshTokenClaims)
+	if errResp != nil {
+		return nil, errResp
 	}
 
 	// Get user attributes from attribute cache.
@@ -301,7 +264,8 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		if !slices.Equal(downscoped, nonOidcScopes) ||
 			!policy.AuthorizeGrant(ctx, h.authzService, oauthApp, targetRS, subjectEntity.ID,
 				subjectEntity.Category.String(), policyBinding, downscoped) {
-			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant,
+				ErrorDescription: "Application delegation refused"}
 		}
 		newTokenScopes = downscoped
 	} else if targetRS == nil {
@@ -392,6 +356,74 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		tokenResponse.IDToken = *idToken
 	}
 
+	if errResp := h.rotateOrReuseRefreshToken(ctx, tokenRequest, oauthApp, tokenResponse,
+		refreshTokenClaims, binding, audiences, newTokenScopes, logger); errResp != nil {
+		return nil, errResp
+	}
+
+	if errResp := h.extendCacheTTL(ctx, cacheEntry, refreshTokenClaims.Exp,
+		accessToken.ExpiresIn, refreshTokenClaims.AttributeCacheID,
+		logger); errResp != nil {
+		return nil, errResp
+	}
+
+	h.recordSessionActivity(ctx, binding.SessionID, logger)
+
+	return tokenResponse, nil
+}
+
+// resolveRefreshAudience validates the original resource binding before resolving its hierarchy.
+func (h *refreshTokenGrantHandler) resolveRefreshAudience(ctx context.Context, tokenRequest *model.TokenRequest,
+	refreshTokenClaims *tokenservice.RefreshTokenClaims) ([]string, *providers.ResourceServer, *model.ErrorResponse) {
+	// The refresh token is bound to exactly one resource server audience. When the request supplies
+	// a resource it must match that audience; when omitted, the bound audience is reused.
+	if len(refreshTokenClaims.Audiences) != 1 {
+		return nil, nil, &model.ErrorResponse{
+			Error:            constants.ErrorInvalidGrant,
+			ErrorDescription: "Refresh token is not bound to a single resource server",
+		}
+	}
+	audience := refreshTokenClaims.Audiences[0]
+	if len(tokenRequest.Resources) > 1 {
+		return nil, nil, &model.ErrorResponse{
+			Error:            constants.ErrorInvalidTarget,
+			ErrorDescription: "Only a single resource parameter is supported",
+		}
+	}
+	if len(tokenRequest.Resources) == 1 && tokenRequest.Resources[0] != audience {
+		return nil, nil, &model.ErrorResponse{
+			Error:            constants.ErrorInvalidTarget,
+			ErrorDescription: "Requested resource does not match the refresh token audience",
+		}
+	}
+	audiences := []string{audience}
+
+	// Resolve hierarchy before narrowing. A client_id audience denotes an unbound OIDC-only grant.
+	var targetRS *providers.ResourceServer
+	if audience != tokenRequest.ClientID {
+		resolved, rsErr := h.resourceService.GetResourceServerByIdentifier(ctx, audience)
+		if rsErr != nil {
+			if rsErr.Type == tidcommon.ServerErrorType {
+				return nil, nil, &model.ErrorResponse{
+					Error:            constants.ErrorServerError,
+					ErrorDescription: "Failed to resolve resource server",
+				}
+			}
+			return nil, nil, &model.ErrorResponse{
+				Error:            constants.ErrorInvalidTarget,
+				ErrorDescription: "The resource server bound to the refresh token no longer exists",
+			}
+		}
+		targetRS = resolved
+	}
+	return audiences, targetRS, nil
+}
+
+// rotateOrReuseRefreshToken preserves single-use rotation and its fail-closed replay handling.
+func (h *refreshTokenGrantHandler) rotateOrReuseRefreshToken(ctx context.Context, tokenRequest *model.TokenRequest,
+	oauthApp *providers.OAuthClient, tokenResponse *model.TokenResponseDTO,
+	refreshTokenClaims *tokenservice.RefreshTokenClaims, binding tokenservice.SessionBinding,
+	audiences, newTokenScopes []string, logger *log.Logger) *model.ErrorResponse {
 	renewRefreshToken := h.cfg.OAuth.RefreshToken.RenewOnGrant
 
 	// Issue a new refresh token if renew_on_grant is enabled; otherwise reuse the existing one.
@@ -406,7 +438,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			refreshTokenClaims.Exp)
 		if errResp != nil && errResp.Error != "" {
 			logger.Error(ctx, "Failed to issue refresh token", log.String("error", errResp.Error))
-			return nil, errResp
+			return errResp
 		}
 
 		// Single-use: revoke the consumed refresh token so it cannot be replayed (RFC 9700 §4.14.2).
@@ -420,13 +452,13 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 					// Two requests may both validate before either writes the deny list. The unique-key
 					// insert elects one winner; the loser is a replay and must revoke the family.
 					h.revokeTokenFamilyOnReplay(ctx, tokenRequest.RefreshToken, logger)
-					return nil, &model.ErrorResponse{
+					return &model.ErrorResponse{
 						Error:            constants.ErrorInvalidGrant,
 						ErrorDescription: "Invalid refresh token",
 					}
 				}
 				logger.Error(ctx, "Failed to revoke rotated refresh token", log.Error(err))
-				return nil, &model.ErrorResponse{
+				return &model.ErrorResponse{
 					Error:            constants.ErrorServerError,
 					ErrorDescription: "Failed to rotate refresh token",
 				}
@@ -440,16 +472,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			ClientID: tokenRequest.ClientID,
 		}
 	}
-
-	if errResp := h.extendCacheTTL(ctx, cacheEntry, refreshTokenClaims.Exp,
-		accessToken.ExpiresIn, refreshTokenClaims.AttributeCacheID,
-		logger); errResp != nil {
-		return nil, errResp
-	}
-
-	h.recordSessionActivity(ctx, binding.SessionID, logger)
-
-	return tokenResponse, nil
+	return nil
 }
 
 // liveSessionDeadline returns the absolute deadline of the refresh token's session, which caps the new tokens. It

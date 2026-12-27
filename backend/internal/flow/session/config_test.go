@@ -142,9 +142,11 @@ func (s *ConfigTestSuite) TestHandler_DecodeEmptyIsZero() {
 }
 
 func (s *ConfigTestSuite) TestHandler_DecodeJSON() {
-	got, err := s.handler.Decode(json.RawMessage(`{"idleTimeoutSeconds":900,"absoluteTimeoutSeconds":3600,"offlineIdleTimeoutSeconds":604800,"offlineAbsoluteTimeoutSeconds":7776000}`))
+	got, err := s.handler.Decode(json.RawMessage(`{"idleTimeoutSeconds":900,"absoluteTimeoutSeconds":3600,` +
+		`"offlineIdleTimeoutSeconds":604800,"offlineAbsoluteTimeoutSeconds":7776000}`))
 	s.Require().NoError(err)
-	s.Equal(Config{IdleTimeoutSeconds: 900, AbsoluteTimeoutSeconds: 3600, OfflineIdleTimeoutSeconds: 604800, OfflineAbsoluteTimeoutSeconds: 7776000}, got)
+	s.Equal(Config{IdleTimeoutSeconds: 900, AbsoluteTimeoutSeconds: 3600, OfflineIdleTimeoutSeconds: 604800,
+		OfflineAbsoluteTimeoutSeconds: 7776000}, got)
 }
 
 // The activity refresh interval moved to the deployment configuration, and an export from earlier versions
@@ -182,7 +184,8 @@ func (s *ConfigTestSuite) TestHandler_IsReadOnly() {
 }
 
 func (s *ConfigTestSuite) TestHandler_DefaultIsTheBuiltInTimeouts() {
-	s.Equal(Config{IdleTimeoutSeconds: 7200, AbsoluteTimeoutSeconds: 86400, OfflineIdleTimeoutSeconds: 2592000, OfflineAbsoluteTimeoutSeconds: 7776000}, s.handler.Default())
+	s.Equal(Config{IdleTimeoutSeconds: 7200, AbsoluteTimeoutSeconds: 86400,
+		OfflineIdleTimeoutSeconds: 2592000, OfflineAbsoluteTimeoutSeconds: 7776000}, s.handler.Default())
 }
 
 // A default longer than the deployment allows can't apply, so it is cut to the maximum.
@@ -191,5 +194,6 @@ func (s *ConfigTestSuite) TestHandler_DefaultIsCutToTheDeploymentMaximums() {
 		SessionMaxIdleTimeout:     time.Hour,
 		SessionMaxAbsoluteTimeout: 8 * time.Hour,
 	})
-	s.Equal(Config{IdleTimeoutSeconds: 3600, AbsoluteTimeoutSeconds: 28800, OfflineIdleTimeoutSeconds: 3600, OfflineAbsoluteTimeoutSeconds: 28800}, handler.Default())
+	s.Equal(Config{IdleTimeoutSeconds: 3600, AbsoluteTimeoutSeconds: 28800, OfflineIdleTimeoutSeconds: 3600,
+		OfflineAbsoluteTimeoutSeconds: 28800}, handler.Default())
 }

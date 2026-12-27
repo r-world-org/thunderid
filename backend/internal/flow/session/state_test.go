@@ -62,7 +62,8 @@ func (s *StateTestSuite) TestNewTimeouts_OfflineOverridesAndClamping() {
 	s.Equal(30*24*time.Hour, got.OfflineIdle)
 	s.Equal(90*24*time.Hour, got.OfflineAbsolute)
 
-	got = newTimeouts(Config{OfflineIdleTimeoutSeconds: 86400, OfflineAbsoluteTimeoutSeconds: 2592000}, deploymentLimits{})
+	got = newTimeouts(Config{OfflineIdleTimeoutSeconds: 86400, OfflineAbsoluteTimeoutSeconds: 2592000},
+		deploymentLimits{})
 	s.Equal(24*time.Hour, got.OfflineIdle)
 	s.Equal(30*24*time.Hour, got.OfflineAbsolute)
 

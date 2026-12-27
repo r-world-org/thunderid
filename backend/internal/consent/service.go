@@ -32,14 +32,14 @@ type ConsentServiceInterface interface {
 	CascadeDeleteDependencies(ctx context.Context, resourceType, id string) (int, error)
 }
 
-// InboundClientProvider supplies the inbound client attribute data from which consent purposes are
-// derived. It is the narrow subset of the inbound client layer that consent purpose derivation
-// depends on, defined here so consent does not couple to that layer.
 // OfflineSessionTerminator ends the independent offline grants created from a withdrawn consent record.
 type OfflineSessionTerminator interface {
 	TerminateByConsentID(ctx context.Context, consentID string) error
 }
 
+// InboundClientProvider supplies the inbound client attribute data from which consent purposes are
+// derived. It is the narrow subset of the inbound client layer that consent purpose derivation
+// depends on, defined here so consent does not couple to that layer.
 type InboundClientProvider interface {
 	// GetInboundClientAttributes returns the configured user attributes for a single inbound client,
 	// or ErrInboundClientNotFound if the inbound client does not exist.
@@ -51,12 +51,12 @@ type InboundClientProvider interface {
 
 // consentService is the default implementation of ConsentServiceInterface.
 type consentService struct {
-	consentStore          consentStoreInterface
-	transactioner         providers.Transactioner
-	inboundClientProvider InboundClientProvider
-	bus                   eventbus.EventBusInterface
+	consentStore             consentStoreInterface
+	transactioner            providers.Transactioner
+	inboundClientProvider    InboundClientProvider
+	bus                      eventbus.EventBusInterface
 	offlineSessionTerminator OfflineSessionTerminator
-	logger                *log.Logger
+	logger                   *log.Logger
 }
 
 // newConsentService creates a new consent service backed by the database store. The inbound client

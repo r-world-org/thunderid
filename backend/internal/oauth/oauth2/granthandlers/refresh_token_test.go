@@ -738,22 +738,25 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_ConcurrentRotati
 
 	consumedJTI := "concurrent-refresh-jti"
 	tokenFamilyID := "concurrent-refresh-family"
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"jti":"` + consumedJTI + `","tfid":"` + tokenFamilyID + `"}`))
+	payload := base64.RawURLEncoding.EncodeToString([]byte(
+		`{"jti":"` + consumedJTI + `","tfid":"` + tokenFamilyID + `"}`))
 	refreshToken := "eyJhbGciOiJub25lIn0." + payload + ".sig"
 	req := *suite.testTokenReq
 	req.RefreshToken = refreshToken
 	exp := int64(suite.validClaims["exp"].(float64))
-	suite.mockTokenValidator.On("ValidateRefreshToken", mock.Anything, refreshToken).Return(&tokenservice.RefreshTokenClaims{
-		ClientID: testRefreshTokenClientID, Sub: testRefreshTokenUserID,
-		Audiences: []string{testRefreshTokenAudience}, Scopes: []string{"read", "write"},
-		GrantType: "authorization_code", Iat: int64(suite.validClaims["iat"].(float64)),
-		JTI: consumedJTI, Exp: exp,
-	}, nil)
+	suite.mockTokenValidator.On("ValidateRefreshToken", mock.Anything, refreshToken).Return(
+		&tokenservice.RefreshTokenClaims{
+			ClientID: testRefreshTokenClientID, Sub: testRefreshTokenUserID,
+			Audiences: []string{testRefreshTokenAudience}, Scopes: []string{"read", "write"},
+			GrantType: "authorization_code", Iat: int64(suite.validClaims["iat"].(float64)),
+			JTI: consumedJTI, Exp: exp,
+		}, nil)
 	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
 		Token: "discarded.access.token", IssuedAt: time.Now().Unix(), ExpiresIn: 3600, Scopes: []string{"read"},
 	}, nil)
 	suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
-		Token: "discarded.refresh.token", IssuedAt: time.Now().Unix(), ExpiresIn: 86400, Scopes: []string{"read", "write"},
+		Token: "discarded.refresh.token", IssuedAt: time.Now().Unix(), ExpiresIn: 86400,
+		Scopes: []string{"read", "write"},
 	}, nil)
 	suite.mockRefreshRevoker.On("RevokeRefreshToken", mock.Anything, consumedJTI, time.Unix(exp, 0).UTC()).
 		Return(revocation.ErrRefreshTokenAlreadyConsumed)

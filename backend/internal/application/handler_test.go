@@ -102,7 +102,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationPostRequest_SuccessWithOAuth
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
-				AllowOfflineAccess:      true,
+					AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -123,7 +123,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationPostRequest_SuccessWithOAuth
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
-				AllowOfflineAccess:      true,
+					AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1361,7 +1361,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_Success() {
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
-				AllowOfflineAccess:      true,
+					AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1399,7 +1399,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_EmptyRedirectURIs() 
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
-				AllowOfflineAccess:      true,
+					AllowOfflineAccess:      true,
 					RedirectURIs:            nil, // Empty redirect URIs
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1435,7 +1435,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_EmptyGrantTypes() {
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
-				AllowOfflineAccess:      true,
+					AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              nil, // Empty grant types
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},

@@ -99,31 +99,7 @@ func (a *authorizationExecutor) Execute(ctx *providers.NodeContext) (*providers.
 		return execResp, nil
 	}
 
-	// Opted-in applications use only the exact application role for this authenticated
-	// subject and OAuth request; never union with the user's broader role assignments.
-	clientID := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData, common.RuntimeKeyClientID)
-	policy, managed := delegation.Find(ctx.Application.ID, clientID)
-	binding := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData, delegation.RuntimeKey)
-	if managed || binding != "" {
-		requested := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData, requestedPermissionsKey)
-		scopes := utils.ParseStringArray(requested, " ")
-		resource := a.resolveResourceServer(ctx)
-		if !policy.Matches(binding) || ctx.FlowType != providers.FlowTypeAuthentication ||
-			ctx.Application.ID != policy.ApplicationID || clientID != policy.ClientID ||
-			ctx.Application.OUID != policy.OrganizationUnitID ||
-			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-				common.RuntimeKeyResourceServerIdentifier) != policy.ResourceIdentifier ||
-			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-				common.RuntimeKeyAuthorizationRequestID) == "" ||
-			!policy.SubjectAllowed(entityRef.EntityID, entityRef.EntityCategory) ||
-			!policy.Evaluate(ctx.Context, a.authzService, resource, scopes) {
-			execResp.Status = providers.ExecFailure
-			execResp.Error = &ErrAuthorizationFailed
-			return execResp, nil
-		}
-		execResp.RuntimeData[common.RuntimeKeyResourceServerID] = resource.ID
-		setAuthorizedPermissions(execResp, scopes)
-		execResp.Status = providers.ExecComplete
+	if a.handleDelegatedAuthorization(ctx, execResp, entityRef) {
 		return execResp, nil
 	}
 
@@ -240,6 +216,39 @@ func (a *authorizationExecutor) Execute(ctx *providers.NodeContext) (*providers.
 
 	execResp.Status = providers.ExecComplete
 	return execResp, nil
+}
+
+// handleDelegatedAuthorization handles opted-in or marked requests exclusively.
+func (a *authorizationExecutor) handleDelegatedAuthorization(ctx *providers.NodeContext,
+	execResp *providers.ExecutorResponse, entityRef *providers.EntityReference) bool {
+	// Opted-in applications use only the exact application role for this authenticated
+	// subject and OAuth request; never union with the user's broader role assignments.
+	clientID := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData, common.RuntimeKeyClientID)
+	policy, managed := delegation.Find(ctx.Application.ID, clientID)
+	binding := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData, delegation.RuntimeKey)
+	if managed || binding != "" {
+		requested := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData, requestedPermissionsKey)
+		scopes := utils.ParseStringArray(requested, " ")
+		resource := a.resolveResourceServer(ctx)
+		if !policy.Matches(binding) || ctx.FlowType != providers.FlowTypeAuthentication ||
+			ctx.Application.ID != policy.ApplicationID || clientID != policy.ClientID ||
+			ctx.Application.OUID != policy.OrganizationUnitID ||
+			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+				common.RuntimeKeyResourceServerIdentifier) != policy.ResourceIdentifier ||
+			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+				common.RuntimeKeyAuthorizationRequestID) == "" ||
+			!policy.SubjectAllowed(entityRef.EntityID, entityRef.EntityCategory) ||
+			!policy.Evaluate(ctx.Context, a.authzService, resource, scopes) {
+			execResp.Status = providers.ExecFailure
+			execResp.Error = &ErrAuthorizationFailed
+			return true
+		}
+		execResp.RuntimeData[common.RuntimeKeyResourceServerID] = resource.ID
+		setAuthorizedPermissions(execResp, scopes)
+		execResp.Status = providers.ExecComplete
+		return true
+	}
+	return false
 }
 
 // resolveResourceServer returns the resource server the permission scopes are evaluated against, or

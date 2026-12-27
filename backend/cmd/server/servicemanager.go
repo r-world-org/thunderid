@@ -845,7 +845,8 @@ type sessionCriteriaRevoker struct {
 }
 
 // RevokeTokenFamily revokes the given token family with the session-logout reason.
-func (a sessionCriteriaRevoker) RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error {
+func (a sessionCriteriaRevoker) RevokeConsentID(ctx context.Context, consentID string,
+	tokenLifetime time.Duration) error {
 	if consentID == "" {
 		return nil
 	}

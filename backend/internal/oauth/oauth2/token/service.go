@@ -117,16 +117,11 @@ func (ts *tokenService) processTokenRequest(
 		}
 	}
 
-	if oauthApp != nil {
-		if policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID); managed {
-			if !policy.ClientAllowed(oauthApp) || tokenRequest.AuthorizationDetails != "" ||
-				(grantType != providers.GrantTypeAuthorizationCode && grantType != providers.GrantTypeRefreshToken) {
-				publishTokenIssuanceFailedEvent(ts.observabilitySvc, ctx, oauthApp, clientID,
-					grantTypeStr, scopeStr, 401, "Application delegation refused", startTime)
-				return nil, nil, &model.ErrorResponse{
-					Error: constants.ErrorUnauthorizedClient, ErrorDescription: "Application delegation refused",
-				}
-			}
+	if !delegatedTokenRequestAllowed(oauthApp, tokenRequest, grantType) {
+		publishTokenIssuanceFailedEvent(ts.observabilitySvc, ctx, oauthApp, clientID,
+			grantTypeStr, scopeStr, 401, "Application delegation refused", startTime)
+		return nil, nil, &model.ErrorResponse{
+			Error: constants.ErrorUnauthorizedClient, ErrorDescription: "Application delegation refused",
 		}
 	}
 
@@ -293,6 +288,18 @@ func (ts *tokenService) processTokenRequest(
 	ts.publishTokenIssuedEvent(ctx, oauthApp, tokenRespDTO, clientID, grantTypeStr, scopes, startTime)
 
 	return tokenResponse, &tokenRespDTO.AccessToken, nil
+}
+
+// delegatedTokenRequestAllowed preserves the exact client and grant restriction for managed applications.
+func delegatedTokenRequestAllowed(oauthApp *providers.OAuthClient, tokenRequest *model.TokenRequest,
+	grantType providers.GrantType) bool {
+	if oauthApp != nil {
+		if policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID); managed {
+			return policy.ClientAllowed(oauthApp) && tokenRequest.AuthorizationDetails == "" &&
+				(grantType == providers.GrantTypeAuthorizationCode || grantType == providers.GrantTypeRefreshToken)
+		}
+	}
+	return true
 }
 
 // verifyDPoPProof validates the DPoP proof when present and stores the resulting jkt
