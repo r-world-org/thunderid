@@ -110,7 +110,7 @@ describe('SessionTimeoutsCard', () => {
     expect(unit('session-idle-timeout')).toHaveTextContent('Hours');
     expect(absolute()).toHaveValue(12);
     expect(unit('session-absolute-timeout')).toHaveTextContent('Hours');
-    expect(screen.getByText('Default')).toBeVisible();
+    expect(screen.getAllByText('Default')).toHaveLength(3);
     expect(screen.getByText('Custom')).toBeVisible();
     // Only the value set here has a way back, and it says which field it belongs to.
     const resets = screen.getAllByRole('button', {name: 'Reset to default'});
@@ -136,10 +136,12 @@ describe('SessionTimeoutsCard', () => {
 
     const offlineIdle = await screen.findByRole('spinbutton', {name: 'Offline idle timeout'});
     const offlineAbsolute = screen.getByRole('spinbutton', {name: 'Offline absolute timeout'});
-    expect(offlineIdle).toHaveValue(720);
-    expect(offlineAbsolute).toHaveValue(2160);
+    expect(offlineIdle).toHaveValue(30);
+    expect(offlineAbsolute).toHaveValue(90);
+    expect(unit('session-offline-idle-timeout')).toHaveTextContent('Days');
+    expect(unit('session-offline-absolute-timeout')).toHaveTextContent('Days');
 
-    await enter(offlineIdle, '360');
+    await enter(offlineIdle, '15');
     await userEvent.click(screen.getByRole('button', {name: 'Save changes'}));
 
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
@@ -177,7 +179,7 @@ describe('SessionTimeoutsCard', () => {
     // The default is known only once the save returns the value in effect, so the box is empty.
     expect(absolute()).toHaveValue(null);
     expect(unit('session-absolute-timeout')).toHaveTextContent('Hours');
-    expect(screen.getAllByText('Default')).toHaveLength(2);
+    expect(screen.getAllByText('Default')).toHaveLength(4);
     expect(screen.queryByText('Enter a whole number greater than zero.')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Save changes'}));
 
@@ -311,7 +313,7 @@ describe('SessionTimeoutsCard', () => {
       server.section = section({
         readOnly: {idleTimeoutSeconds: 3600},
         writable: {},
-        merged: {idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800},
+        merged: {...builtInDefaults, idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800},
       });
       renderWithProviders(<SessionTimeoutsCard />);
 
@@ -323,7 +325,7 @@ describe('SessionTimeoutsCard', () => {
       expect(unit('session-idle-timeout')).toHaveAttribute('aria-disabled', 'true');
       // The resource sets the idle timeout; the absolute timeout is the default.
       expect(screen.getByText('Custom')).toBeVisible();
-      expect(screen.getByText('Default')).toBeVisible();
+      expect(screen.getAllByText('Default')).toHaveLength(3);
       expect(screen.queryByRole('button', {name: /Reset to default/})).not.toBeInTheDocument();
     });
 

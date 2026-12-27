@@ -37,7 +37,8 @@ func TestManagedApplicationFlowUsesOnlyApplicationRole(t *testing.T) {
 	if !found || policy.Fingerprint() == "" {
 		t.Fatal("managed policy not found")
 	}
-	rs := &providers.ResourceServer{ID: p.ResourceServerID, Identifier: p.ResourceIdentifier, OUID: p.OrganizationUnitID}
+	rs := &providers.ResourceServer{ID: p.ResourceServerID, Identifier: p.ResourceIdentifier,
+		OUID: p.OrganizationUnitID}
 	resource := resourcemock.NewResourceServiceInterfaceMock(t)
 	resource.On("GetResourceServerByIdentifier", mock.Anything, rs.Identifier).Return(rs, nil).Once()
 	authUser := newAuthzAuthenticatedAuthUser()

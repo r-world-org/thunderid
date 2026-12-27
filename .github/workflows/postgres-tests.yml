@@ -1,28 +1,25 @@
-name: PLN-20 Mockery diagnostic only
+name: PLN-20 targeted lint and formatting diagnostic
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  generate-mocks:
+  validate-candidate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go
-      - run: make install-mockery
-      - run: make mockery
-      - name: Emit generated source for exact six changed mocks
+      - name: Native Go formatting
         shell: bash
         run: |
           set -euo pipefail
-          git status --porcelain --untracked-files=all -- backend/tests/mocks backend/internal
-          for file in backend/internal/oauth/oauth2/revocation/revocationStoreInterface_mock_test.go backend/internal/consent/OfflineSessionTerminator_mock_test.go backend/internal/flow/session/OfflineSessionCreator_mock_test.go backend/internal/flow/session/OfflineSessionTerminator_mock_test.go backend/internal/flow/session/consentCriteriaRevoker_mock_test.go backend/internal/flow/session/consentSessionStore_mock_test.go; do
-            test -f "$file"
-            printf 'MOCK_BEGIN %s\n' "$file"
-            sha256sum "$file"
-            base64 -w 120 "$file"
-            printf 'MOCK_END %s\n' "$file"
-          done
+          gofmt -w backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/consent/service.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
+          echo FORMAT_DIFF_BEGIN
+          git diff --no-ext-diff -- backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/consent/service.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
+          echo FORMAT_DIFF_END
+          sha256sum backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/consent/service.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
+      - run: make golangci-lint
+      - run: make lint_backend

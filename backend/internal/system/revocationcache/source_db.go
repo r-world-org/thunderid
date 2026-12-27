@@ -39,7 +39,8 @@ const (
 
 // boundedCriterionTypes are the criterion types read with their reason and cutoff, all in one query.
 var boundedCriterionTypes = []string{
-	criterionTypeSubject, criterionTypeAppKey, criterionTypeConsent, criterionTypeEntityScope, criterionTypeEntityScopeSubtree,
+	criterionTypeSubject, criterionTypeAppKey, criterionTypeConsent, criterionTypeEntityScope,
+		criterionTypeEntityScopeSubtree,
 	criterionTypeScope, criterionTypeSubjectOU, criterionTypeAppKeyOU, criterionTypeEntityScopeOU,
 	criterionTypeEntityScopeSubtreeOU, criterionTypeAudienceOU,
 }

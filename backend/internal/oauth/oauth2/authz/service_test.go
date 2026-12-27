@@ -66,12 +66,17 @@ func TestApplyOfflineAccessPolicy(t *testing.T) {
 		wantScopes  []string
 		wantPrompt  string
 	}{
-		{name: "disallowed client", app: &providers.OAuthClient{GrantTypes: []providers.GrantType{providers.GrantTypeAuthorizationCode}}, response: "code", wantScopes: []string{"openid"}},
+		{name: "disallowed client", app: &providers.OAuthClient{GrantTypes: []providers.GrantType{
+			providers.GrantTypeAuthorizationCode}}, response: "code", wantScopes: []string{"openid"}},
 		{name: "no authorization code", app: allowed, response: "id_token", wantScopes: []string{"openid"}},
-		{name: "missing openid scope", inputScopes: []string{oauth2const.ScopeOfflineAccess}, app: allowed, response: "code", wantScopes: []string{}},
-		{name: "silent request", app: allowed, response: "code", prompt: "none", wantScopes: []string{"openid"}, wantPrompt: "none"},
-		{name: "adds consent prompt", app: allowed, response: "code", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: oauth2const.PromptConsent},
-		{name: "preserves existing consent prompt", app: allowed, response: "code", prompt: "login consent", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: "login consent"},
+		{name: "missing openid scope", inputScopes: []string{oauth2const.ScopeOfflineAccess},
+			app: allowed, response: "code", wantScopes: []string{}},
+		{name: "silent request", app: allowed, response: "code", prompt: "none", wantScopes: []string{
+			"openid"}, wantPrompt: "none"},
+		{name: "adds consent prompt", app: allowed, response: "code", wantScopes: []string{"openid",
+			oauth2const.ScopeOfflineAccess}, wantPrompt: oauth2const.PromptConsent},
+		{name: "preserves existing consent prompt", app: allowed, response: "code",
+			prompt: "login consent", wantScopes: []string{"openid", oauth2const.ScopeOfflineAccess}, wantPrompt: "login consent"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

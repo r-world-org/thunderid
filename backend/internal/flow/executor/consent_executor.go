@@ -159,7 +159,7 @@ func (e *consentExecutor) checkConsent(ctx *providers.NodeContext, execResp *pro
 	appName := ctx.Application.Name
 	// The request can ask for a fresh consent (prompt=consent, CIBA), and so can the client's own setting.
 	forceReprompt := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyForceConsentReprompt) == "true" || e.alwaysPromptsConsent(ctx)
+		common.RuntimeKeyForceConsentReprompt) == dataValueTrue || e.alwaysPromptsConsent(ctx)
 	authorizationDetails, err := requestedAuthorizationDetails(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the requested authorization details: %w", err)
@@ -628,7 +628,8 @@ func (e *consentExecutor) setConsentRuntimeData(execResp *providers.ExecutorResp
 				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
 				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
 				if consent.ValidityTime > 0 {
-					execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(consent.ValidityTime, 10)
+					execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(
+				consent.ValidityTime, 10)
 				}
 			}
 			return

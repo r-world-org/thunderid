@@ -19,8 +19,8 @@ import (
 type Config struct {
 	IdleTimeoutSeconds     int64 `json:"idleTimeoutSeconds,omitempty"     yaml:"idleTimeoutSeconds,omitempty"`
 	AbsoluteTimeoutSeconds int64 `json:"absoluteTimeoutSeconds,omitempty" yaml:"absoluteTimeoutSeconds,omitempty"`
-	OfflineIdleTimeoutSeconds int64 `json:"offlineIdleTimeoutSeconds,omitempty" yaml:"offlineIdleTimeoutSeconds,omitempty"`
-	OfflineAbsoluteTimeoutSeconds int64 `json:"offlineAbsoluteTimeoutSeconds,omitempty" yaml:"offlineAbsoluteTimeoutSeconds,omitempty"`
+	OfflineIdleTimeoutSeconds int64 `json:"offlineIdleTimeoutSeconds,omitempty" yaml:"offlineIdleTimeoutSeconds,omitempty"` //nolint:lll // Preserve the JSON and YAML wire names.
+	OfflineAbsoluteTimeoutSeconds int64 `json:"offlineAbsoluteTimeoutSeconds,omitempty" yaml:"offlineAbsoluteTimeoutSeconds,omitempty"` //nolint:lll // Preserve the JSON and YAML wire names.
 	// decodeErr is why a strict decode refused the value, such as a field the section does not have.
 	// Validate refuses a write with it, while a value stored before still loads.
 	decodeErr string
@@ -129,7 +129,8 @@ func (h configHandler) Validate(_ context.Context, incoming, _, _ any) error {
 			int64(t.Absolute/time.Second))
 	}
 	if cfg.OfflineIdleTimeoutSeconds > int64(t.OfflineAbsolute/time.Second) {
-		return fmt.Errorf("session.offlineIdleTimeoutSeconds must not exceed the offline absolute timeout of %d seconds",
+		return fmt.Errorf(
+			"session.offlineIdleTimeoutSeconds must not exceed the offline absolute timeout of %d seconds",
 			int64(t.OfflineAbsolute/time.Second))
 	}
 	if t.Idle <= h.limits.activityRefresh {

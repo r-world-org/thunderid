@@ -203,7 +203,11 @@ describe('useSessionTimeoutsDraft', () => {
         ...data,
         readOnly: {idleTimeoutSeconds: 3600},
         writable: {absoluteTimeoutSeconds: 43200},
-        merged: {idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800},
+        merged: {
+          ...data.merged,
+          idleTimeoutSeconds: 3600,
+          absoluteTimeoutSeconds: 28800,
+        },
       }),
     );
 

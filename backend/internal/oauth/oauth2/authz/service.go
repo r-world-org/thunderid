@@ -65,7 +65,8 @@ type AuthorizeServiceInterface interface {
 // applyOfflineAccessPolicy keeps offline_access only when this client is explicitly allowed, the
 // response returns an authorization code, and the request can show an interactive consent prompt.
 // prompt=none cannot grant offline access; when consent was not requested, the service adds prompt=consent.
-func applyOfflineAccessPolicy(scopes []string, app *providers.OAuthClient, responseType, prompt string) ([]string, string) {
+func applyOfflineAccessPolicy(scopes []string, app *providers.OAuthClient, responseType, prompt string) (
+	[]string, string) {
 	if !slices.Contains(scopes, oauth2const.ScopeOfflineAccess) {
 		return scopes, prompt
 	}

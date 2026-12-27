@@ -76,7 +76,8 @@ type consentCriteriaRevokerAdapter struct {
 	revokeConsent func(context.Context, string, time.Duration) error
 }
 
-func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error {
+func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string,
+	tokenLifetime time.Duration) error {
 	return a.revokeConsent(ctx, consentID, tokenLifetime)
 }
 
@@ -2693,7 +2694,8 @@ func (suite *ServiceTestSuite) TestTerminateBySubject_JudgesExpiryOnTheRowItDele
 func offlineInput() CreateOfflineInput {
 	return CreateOfflineInput{
 		SessionID: "offline-1", OriginSessionID: "interactive-1", SubjectID: "user-1",
-		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline", ConsentID: "consent-1",
+		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline",
+			ConsentID: "consent-1",
 		ClientInfo: ClientInfo{IP: "203.0.113.11", UserAgent: "Offline client"},
 	}
 }

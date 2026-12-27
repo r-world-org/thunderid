@@ -128,10 +128,11 @@ func (a *authAssertExecutor) Execute(ctx *providers.NodeContext) (*providers.Exe
 
 	if execResp.AuthUser.IsAuthenticated() {
 		if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-			common.RuntimeKeyOfflineAccessRequested) == "true" &&
+			common.RuntimeKeyOfflineAccessRequested) == dataValueTrue &&
 			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
 				common.RuntimeKeyOfflineAccessConsentDecided) != "true" {
-			logger.Debug(ctx.Context, "Refusing authorization completion without an explicit offline_access consent decision")
+			logger.Debug(ctx.Context,
+				"Refusing authorization completion without an explicit offline_access consent decision")
 			execResp.Status = providers.ExecFailure
 			execResp.Error = &ErrConsentDenied
 			return execResp, nil
@@ -487,16 +488,7 @@ func (a *authAssertExecutor) generateAuthAssertion(ctx *providers.NodeContext,
 	if granted, ok := ctx.RuntimeData[common.RuntimeKeyConsentedAuthorizationDetails]; ok && granted != "" {
 		jwtClaims[oauth2const.ClaimGrantedAuthorizationDetails] = json.RawMessage(granted)
 	}
-	if consentID := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyOfflineAccessConsentID); consentID != "" {
-		jwtClaims[oauth2const.ClaimConsentID] = consentID
-	}
-	if consentExpiry := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyOfflineAccessConsentExpiresAt); consentExpiry != "" {
-		if expiry, parseErr := strconv.ParseInt(consentExpiry, 10, 64); parseErr == nil && expiry > 0 {
-			jwtClaims[oauth2const.ClaimConsentExpiry] = expiry
-		}
-	}
+	addOfflineConsentClaims(ctx, jwtClaims)
 
 	addCorrelationClaim(jwtClaims, ctx.ExecutionID)
 
@@ -579,6 +571,20 @@ func (a *authAssertExecutor) generateAuthAssertion(ctx *providers.NodeContext,
 	}
 
 	return token, nil
+}
+
+// addOfflineConsentClaims binds the approved offline consent and its valid expiry to the assertion.
+func addOfflineConsentClaims(ctx *providers.NodeContext, jwtClaims map[string]interface{}) {
+	if consentID := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessConsentID); consentID != "" {
+		jwtClaims[oauth2const.ClaimConsentID] = consentID
+	}
+	if consentExpiry := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessConsentExpiresAt); consentExpiry != "" {
+		if expiry, parseErr := strconv.ParseInt(consentExpiry, 10, 64); parseErr == nil && expiry > 0 {
+			jwtClaims[oauth2const.ClaimConsentExpiry] = expiry
+		}
+	}
 }
 
 // resolveSubject returns the token subject for the user: the value of the attribute mapped for the

@@ -152,32 +152,9 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		})
 	}
 
-	// Get user attributes from attribute cache
-	attrs := make(map[string]interface{})
-	if authCode.AttributeCacheID != "" {
-		userAttributes, err := h.attributeCache.GetAttributeCache(ctx, authCode.AttributeCacheID)
-		if err != nil {
-			logger.Error(ctx,
-				"Failed to get user attributes from attribute cache. "+err.ErrorDescription.DefaultValue)
-			return nil, &model.ErrorResponse{
-				Error:            constants.ErrorServerError,
-				ErrorDescription: "Failed to get user attributes from attribute cache",
-			}
-		}
-		attrs = userAttributes.Attributes
-	}
-
-	// The organization unit scoped endpoint redeems only a code issued for that unit, which the sign-in records
-	// as its ouId attribute when the application asks for it.
-	if accessingOUID := syscontext.GetAccessingOUID(ctx); accessingOUID != "" &&
-		grantType == providers.GrantTypeAuthorizationCode {
-		if ouID, _ := attrs[constants.ClaimOUID].(string); ouID != accessingOUID {
-			logger.Debug(ctx, "Authorization code was not issued for the requested organization unit")
-			return nil, &model.ErrorResponse{
-				Error:            constants.ErrorInvalidGrant,
-				ErrorDescription: constants.OUCodeRefusal,
-			}
-		}
+	attrs, errResp := h.codeAttributes(ctx, authCode, grantType, logger)
+	if errResp != nil {
+		return nil, errResp
 	}
 
 	// Bind the token to a single target resource server. Prefer the token request's resource
@@ -213,15 +190,10 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 	}
 
 	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
-	if managed || authCode.DelegationPolicy != "" {
-		if grantType != providers.GrantTypeAuthorizationCode || authCode.ClientID != oauthApp.ClientID ||
-			tokenRequest.ClientID != oauthApp.ClientID || authCode.CodeChallenge == "" ||
-			authCode.CodeChallengeMethod != "S256" || authCode.AuthorizedUserID != authCode.SubjectID ||
-			len(authCode.AuthorizationDetails) != 0 || len(oidcScopes) != 0 ||
-			!slices.Equal(permissionScopes, nonOidcScopes) ||
-			!policy.AuthorizeGrant(ctx, h.delegatedAuthz, oauthApp, targetRS, authCode.SubjectID,
-				authCode.SubjectCategory, authCode.DelegationPolicy, permissionScopes) {
-			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+	if !h.codeDelegationAllowed(ctx, tokenRequest, oauthApp, authCode, grantType, targetRS,
+		oidcScopes, nonOidcScopes, permissionScopes) {
+		return nil, &model.ErrorResponse{
+			Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused",
 		}
 	}
 
@@ -260,79 +232,10 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		return nil, errResp
 	}
 
-	sessionID := authCode.SessionID
-	tokenFamilyID := authCode.TokenFamilyID
-	var sessionDeadline time.Time
-	offlineRequested := grantType == providers.GrantTypeAuthorizationCode &&
-		slices.Contains(authorizedScopes, constants.ScopeOfflineAccess)
-	cleanupOffline := func() {
-		if !offlineRequested || h.ssoSession == nil {
-			return
-		}
-		if terminator, ok := any(h.ssoSession).(session.OfflineSessionTerminator); ok {
-			if cleanupErr := terminator.TerminateOffline(ctx, sessionID); cleanupErr != nil {
-				logger.Error(ctx, "Failed to clean up offline session after token issuance failure", log.Error(cleanupErr))
-			}
-		}
-	}
-	if offlineRequested {
-		if h.enforcementService == nil {
-			return nil, &model.ErrorResponse{Error: constants.ErrorServerError, ErrorDescription: "Offline grant revocation enforcement is unavailable"}
-		}
-		if revokeErr := h.enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}}}); revokeErr != nil {
-			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline consent has been withdrawn"}
-		}
-		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" || authCode.ConsentID == "" || h.ssoSession == nil {
-			return nil, &model.ErrorResponse{
-				Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline access is not available for this authorization",
-			}
-		}
-		creator, ok := any(h.ssoSession).(session.OfflineSessionCreator)
-		if !ok {
-			return nil, &model.ErrorResponse{
-				Error: constants.ErrorServerError, ErrorDescription: "Offline session service is unavailable",
-			}
-		}
-		offlineSessionID, idErr := sysutils.GenerateUUIDv7()
-		if idErr != nil {
-			return nil, tokenBuildErrorResponse(ctx, logger, idErr, "Failed to create offline session")
-		}
-		offlineTokenFamilyID, familyErr := sysutils.GenerateUUIDv7()
-		if familyErr != nil {
-			return nil, tokenBuildErrorResponse(ctx, logger, familyErr, "Failed to create offline token family")
-		}
-		tokenFamilyID = offlineTokenFamilyID
-		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
-			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
-			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: tokenFamilyID,
-			ConsentID:     authCode.ConsentID,
-			ConsentExpiry: authCode.ConsentExpiry,
-		}); createErr != nil {
-			return nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
-		}
-		sessionID = offlineSessionID
-		var live bool
-		var deadlineErr error
-		sessionDeadline, live, deadlineErr = h.ssoSession.AbsoluteDeadline(ctx, sessionID, time.Now().UTC())
-		if deadlineErr == nil && live {
-			deadlineErr = h.enforcementService.EnsureNotRevoked(ctx,
-				revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{
-					{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID},
-				}})
-		}
-		if deadlineErr != nil || !live {
-			cleanupOffline()
-			if deadlineErr == nil {
-				deadlineErr = fmt.Errorf("new offline session is not live")
-			}
-			return nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Offline session state could not be verified")
-		}
-	} else {
-		var deadlineErr error
-		sessionDeadline, deadlineErr = loginSessionDeadline(ctx, h.ssoSession, authCode.SessionID)
-		if deadlineErr != nil {
-			return nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Session state could not be verified")
-		}
+	sessionID, tokenFamilyID, sessionDeadline, cleanupOffline, errResp :=
+		h.prepareCodeSession(ctx, oauthApp, authCode, grantType, authorizedScopes, logger)
+	if errResp != nil {
+		return nil, errResp
 	}
 
 	// Generate access token using tokenBuilder (attributes will be filtered in BuildAccessToken)
@@ -406,6 +309,150 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		tokenResponse.IDToken = *idToken
 	}
 	return tokenResponse, nil
+}
+
+// codeAttributes fetches the authorization snapshot and enforces its original OU binding.
+func (h *authorizationCodeGrantHandler) codeAttributes(ctx context.Context, authCode *authz.AuthorizationCode,
+	grantType providers.GrantType, logger *log.Logger) (map[string]interface{}, *model.ErrorResponse) {
+	// Get user attributes from attribute cache
+	attrs := make(map[string]interface{})
+	if authCode.AttributeCacheID != "" {
+		userAttributes, err := h.attributeCache.GetAttributeCache(ctx, authCode.AttributeCacheID)
+		if err != nil {
+			logger.Error(ctx,
+				"Failed to get user attributes from attribute cache. "+err.ErrorDescription.DefaultValue)
+			return nil, &model.ErrorResponse{
+				Error:            constants.ErrorServerError,
+				ErrorDescription: "Failed to get user attributes from attribute cache",
+			}
+		}
+		attrs = userAttributes.Attributes
+	}
+
+	// The organization unit scoped endpoint redeems only a code issued for that unit, which the sign-in records
+	// as its ouId attribute when the application asks for it.
+	if accessingOUID := syscontext.GetAccessingOUID(ctx); accessingOUID != "" &&
+		grantType == providers.GrantTypeAuthorizationCode {
+		if ouID, _ := attrs[constants.ClaimOUID].(string); ouID != accessingOUID {
+			logger.Debug(ctx, "Authorization code was not issued for the requested organization unit")
+			return nil, &model.ErrorResponse{
+				Error:            constants.ErrorInvalidGrant,
+				ErrorDescription: constants.OUCodeRefusal,
+			}
+		}
+	}
+	return attrs, nil
+}
+
+// codeDelegationAllowed checks managed grants against their exact original request and role.
+func (h *authorizationCodeGrantHandler) codeDelegationAllowed(ctx context.Context, tokenRequest *model.TokenRequest,
+	oauthApp *providers.OAuthClient, authCode *authz.AuthorizationCode, grantType providers.GrantType,
+	targetRS *providers.ResourceServer, oidcScopes, nonOidcScopes, permissionScopes []string) bool {
+	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
+	if managed || authCode.DelegationPolicy != "" {
+		if grantType != providers.GrantTypeAuthorizationCode || authCode.ClientID != oauthApp.ClientID ||
+			tokenRequest.ClientID != oauthApp.ClientID || authCode.CodeChallenge == "" ||
+			authCode.CodeChallengeMethod != "S256" || authCode.AuthorizedUserID != authCode.SubjectID ||
+			len(authCode.AuthorizationDetails) != 0 || len(oidcScopes) != 0 ||
+			!slices.Equal(permissionScopes, nonOidcScopes) ||
+			!policy.AuthorizeGrant(ctx, h.delegatedAuthz, oauthApp, targetRS, authCode.SubjectID,
+				authCode.SubjectCategory, authCode.DelegationPolicy, permissionScopes) {
+			return false
+		}
+	}
+	return true
+}
+
+// prepareCodeSession creates or verifies the session, returning the cleanup used on token build failure.
+func (h *authorizationCodeGrantHandler) prepareCodeSession(ctx context.Context, oauthApp *providers.OAuthClient,
+	authCode *authz.AuthorizationCode, grantType providers.GrantType, authorizedScopes []string, logger *log.Logger) (
+	string, string, time.Time, func(), *model.ErrorResponse) {
+	sessionID := authCode.SessionID
+	tokenFamilyID := authCode.TokenFamilyID
+	var sessionDeadline time.Time
+	offlineRequested := grantType == providers.GrantTypeAuthorizationCode &&
+		slices.Contains(authorizedScopes, constants.ScopeOfflineAccess)
+	cleanupOffline := func() {
+		if !offlineRequested || h.ssoSession == nil {
+			return
+		}
+		if terminator, ok := any(h.ssoSession).(session.OfflineSessionTerminator); ok {
+			if cleanupErr := terminator.TerminateOffline(ctx, sessionID); cleanupErr != nil {
+				logger.Error(ctx,
+					"Failed to clean up offline session after token issuance failure", log.Error(cleanupErr))
+			}
+		}
+	}
+	if offlineRequested {
+		if h.enforcementService == nil {
+			return "", "", time.Time{}, nil, &model.ErrorResponse{
+			Error: constants.ErrorServerError, ErrorDescription: "Offline grant revocation enforcement is unavailable",
+		}
+		}
+		if revokeErr := h.enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{
+			EstablishedAt: authCode.TimeCreated,
+			Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}},
+		}); revokeErr != nil {
+			return "", "", time.Time{}, nil, &model.ErrorResponse{
+			Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline consent has been withdrawn",
+		}
+		}
+		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" ||
+			authCode.ConsentID == "" || h.ssoSession == nil {
+			return "", "", time.Time{}, nil, &model.ErrorResponse{
+				Error: constants.ErrorInvalidGrant,
+					ErrorDescription: "Offline access is not available for this authorization",
+			}
+		}
+		creator, ok := any(h.ssoSession).(session.OfflineSessionCreator)
+		if !ok {
+			return "", "", time.Time{}, nil, &model.ErrorResponse{
+				Error: constants.ErrorServerError, ErrorDescription: "Offline session service is unavailable",
+			}
+		}
+		offlineSessionID, idErr := sysutils.GenerateUUIDv7()
+		if idErr != nil {
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, idErr, "Failed to create offline session")
+		}
+		offlineTokenFamilyID, familyErr := sysutils.GenerateUUIDv7()
+		if familyErr != nil {
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, familyErr, "Failed to create offline token family")
+		}
+		tokenFamilyID = offlineTokenFamilyID
+		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
+			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
+			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID,
+				TokenFamilyID: tokenFamilyID,
+			ConsentID:     authCode.ConsentID,
+			ConsentExpiry: authCode.ConsentExpiry,
+		}); createErr != nil {
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
+		}
+		sessionID = offlineSessionID
+		var live bool
+		var deadlineErr error
+		sessionDeadline, live, deadlineErr = h.ssoSession.AbsoluteDeadline(ctx, sessionID, time.Now().UTC())
+		if deadlineErr == nil && live {
+			deadlineErr = h.enforcementService.EnsureNotRevoked(ctx,
+				revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{
+					{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID},
+				}})
+		}
+		if deadlineErr != nil || !live {
+			cleanupOffline()
+			if deadlineErr == nil {
+				deadlineErr = fmt.Errorf("new offline session is not live")
+			}
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Offline session state could not be verified")
+		}
+	} else {
+		var deadlineErr error
+		sessionDeadline, deadlineErr = loginSessionDeadline(ctx, h.ssoSession, authCode.SessionID)
+		if deadlineErr != nil {
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Session state could not be verified")
+		}
+	}
+	return sessionID, tokenFamilyID, sessionDeadline, cleanupOffline, nil
 }
 
 // deviceSecret returns the device secret carrying the SSO sessions kept with the code, lasting until the last

@@ -112,8 +112,10 @@ func newTimeouts(cfg Config, limits deploymentLimits) resolvedTimeouts {
 	t := resolvedTimeouts{
 		Idle:            min(timeoutOrDefault(cfg.IdleTimeoutSeconds, defaultIdleTimeout), limits.maxIdle),
 		Absolute:        min(timeoutOrDefault(cfg.AbsoluteTimeoutSeconds, defaultAbsoluteTimeout), limits.maxAbsolute),
-		OfflineIdle:     min(timeoutOrDefault(cfg.OfflineIdleTimeoutSeconds, defaultOfflineIdleTimeout), limits.maxIdle),
-		OfflineAbsolute: min(timeoutOrDefault(cfg.OfflineAbsoluteTimeoutSeconds, defaultOfflineAbsoluteTimeout), limits.maxAbsolute),
+		OfflineIdle:     min(timeoutOrDefault(cfg.OfflineIdleTimeoutSeconds, defaultOfflineIdleTimeout),
+			limits.maxIdle),
+		OfflineAbsolute: min(timeoutOrDefault(cfg.OfflineAbsoluteTimeoutSeconds,
+			defaultOfflineAbsoluteTimeout), limits.maxAbsolute),
 		ActivityRefresh: limits.activityRefresh,
 	}
 	if t.Idle > t.Absolute {
