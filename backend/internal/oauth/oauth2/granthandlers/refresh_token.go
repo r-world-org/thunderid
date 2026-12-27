@@ -20,6 +20,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/internal/idp"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
@@ -281,7 +282,29 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 
 	oidcScopes, nonOidcScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(
 		strings.Join(newTokenScopes, " "), oauthApp.ScopeClaims)
-	if targetRS == nil {
+	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
+	bindingValue, marked := refreshTokenClaims.Claims[delegation.Claim]
+	policyBinding, _ := bindingValue.(string)
+	if managed || marked {
+		if !policy.ResourceAllowed(targetRS) || subjectEntity == nil ||
+			refreshTokenClaims.GrantType != string(providers.GrantTypeAuthorizationCode) ||
+			refreshTokenClaims.Sub != subjectEntity.ID || len(oidcScopes) != 0 || len(grantedDetails) != 0 {
+			return nil, &model.ErrorResponse{
+				Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused",
+			}
+		}
+		downscoped, scopeErr := resourceindicators.DownscopeToResourceServer(
+			ctx, h.resourceService, targetRS.ID, nonOidcScopes)
+		if scopeErr != nil {
+			return nil, scopeErr
+		}
+		if !slices.Equal(downscoped, nonOidcScopes) ||
+			!policy.AuthorizeGrant(ctx, h.authzService, oauthApp, targetRS, subjectEntity.ID,
+				subjectEntity.Category.String(), policyBinding, downscoped) {
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+		}
+		newTokenScopes = downscoped
+	} else if targetRS == nil {
 		newTokenScopes = oidcScopes
 	} else {
 		downscopedNonOidc, scopeErr := resourceindicators.DownscopeToResourceServer(
@@ -347,6 +370,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: grantedDetails,
 		OUID:                            refreshTokenClaims.OUID,
+		DelegationPolicy:                policyBinding,
 	}
 
 	// Generate ID token if 'openid' scope is present
@@ -511,6 +535,7 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 	}
 	tokenCtx := &tokenservice.RefreshTokenBuildContext{
 		ExpiresAt:            expiresAt,
+		DelegationPolicy:     tokenResponse.DelegationPolicy,
 		ClientID:             oauthApp.ClientID,
 		Scopes:               scopes,
 		GrantType:            grantType,

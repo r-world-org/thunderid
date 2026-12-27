@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/granthandlers"
@@ -113,6 +114,19 @@ func (ts *tokenService) processTokenRequest(
 		return nil, nil, &model.ErrorResponse{
 			Error:            constants.ErrorUnsupportedGrantType,
 			ErrorDescription: "Invalid grant_type parameter",
+		}
+	}
+
+	if oauthApp != nil {
+		if policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID); managed {
+			if !policy.ClientAllowed(oauthApp) || tokenRequest.AuthorizationDetails != "" ||
+				(grantType != providers.GrantTypeAuthorizationCode && grantType != providers.GrantTypeRefreshToken) {
+				publishTokenIssuanceFailedEvent(ts.observabilitySvc, ctx, oauthApp, clientID,
+					grantTypeStr, scopeStr, 401, "Application delegation refused", startTime)
+				return nil, nil, &model.ErrorResponse{
+					Error: constants.ErrorUnauthorizedClient, ErrorDescription: "Application delegation refused",
+				}
+			}
 		}
 	}
 

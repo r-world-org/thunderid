@@ -97,6 +97,8 @@ type TokenDTO struct {
 
 // TokenResponseDTO represents the data transfer object for token responses.
 type TokenResponseDTO struct {
+	// DelegationPolicy is copied to the signed refresh token, never to the HTTP response.
+	DelegationPolicy string `json:"-"`
 	AccessToken  TokenDTO
 	RefreshToken TokenDTO
 	IDToken      TokenDTO

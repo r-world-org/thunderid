@@ -12,6 +12,7 @@ import (
 
 	authzdetailcommon "github.com/thunder-id/thunderid/internal/authzdetail/common"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/jwksresolver"
@@ -709,6 +710,9 @@ func (tb *tokenBuilder) buildRefreshTokenClaims(ctx *RefreshTokenBuildContext) (
 	claims["access_token_sub"] = ctx.AccessTokenSubject
 	claims[constants.ClaimAccessTokenAudience] = ctx.AccessTokenAudiences
 	claims["grant_type"] = ctx.GrantType
+	if ctx.DelegationPolicy != "" {
+		claims[delegation.Claim] = ctx.DelegationPolicy
+	}
 
 	if ctx.ActorSub != "" {
 		claims["act_sub"] = ctx.ActorSub

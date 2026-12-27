@@ -93,6 +93,7 @@ type AccessTokenBuildContext struct {
 
 // RefreshTokenBuildContext contains all the information needed to build a refresh token.
 type RefreshTokenBuildContext struct {
+	DelegationPolicy string
 	ClientID             string
 	Scopes               []string
 	GrantType            string

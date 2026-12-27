@@ -12,6 +12,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/attributecache"
 	"github.com/thunder-id/thunderid/internal/flow/session"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/authz"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
@@ -30,6 +31,7 @@ import (
 // authorizationCodeGrantHandler handles the authorization code grant type.
 type authorizationCodeGrantHandler struct {
 	authzService       authz.AuthorizeServiceInterface
+	delegatedAuthz     providers.AuthorizationProvider
 	tokenBuilder       tokenservice.TokenBuilderInterface
 	attributeCache     attributecache.AttributeCacheServiceInterface
 	resourceService    providers.ResourceServerProvider
@@ -210,6 +212,19 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		accessTokenAudiences = []string{targetRS.Identifier}
 	}
 
+	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
+	if managed || authCode.DelegationPolicy != "" {
+		if grantType != providers.GrantTypeAuthorizationCode || authCode.ClientID != oauthApp.ClientID ||
+			tokenRequest.ClientID != oauthApp.ClientID || authCode.CodeChallenge == "" ||
+			authCode.CodeChallengeMethod != "S256" || authCode.AuthorizedUserID != authCode.SubjectID ||
+			len(authCode.AuthorizationDetails) != 0 || len(oidcScopes) != 0 ||
+			!slices.Equal(permissionScopes, nonOidcScopes) ||
+			!policy.AuthorizeGrant(ctx, h.delegatedAuthz, oauthApp, targetRS, authCode.SubjectID,
+				authCode.SubjectCategory, authCode.DelegationPolicy, permissionScopes) {
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+		}
+	}
+
 	// The code snapshots the authorization decision, so a scope revoked since it was issued is not minted.
 	accessTokenScopes, errResp := excludeRevokedScopes(ctx, h.enforcementService, revocation.RevocationIdentity{
 		EstablishedAt: authCode.TimeCreated,
@@ -222,6 +237,12 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		permissionScopes)
 	if errResp != nil {
 		return nil, errResp
+	}
+
+	if (managed || authCode.DelegationPolicy != "") && !policy.ScopesAllowed(accessTokenScopes) {
+		return nil, &model.ErrorResponse{
+			Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused",
+		}
 	}
 
 	authorizationDetails, errResp := modifyGrantedAuthorizationDetails(ctx, h.authzDetails,
@@ -358,6 +379,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: refreshableDetails,
 		SuppressRefreshToken:            offlineAccessDenied,
+		DelegationPolicy:                authCode.DelegationPolicy,
 	}
 
 	// Generate ID token if 'openid' scope is present
