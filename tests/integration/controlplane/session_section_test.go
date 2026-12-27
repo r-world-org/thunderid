@@ -19,7 +19,12 @@ func (ts *ControlPlaneTestSuite) TestTheSessionSectionIsAuthoredHere() {
 	}
 	status, raw = ts.call(http.MethodGet, "/server-config/session", nil, &layers)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
-	ts.Equal(map[string]int64{"idleTimeoutSeconds": 7200, "absoluteTimeoutSeconds": 86400}, layers.Merged)
+	ts.Equal(map[string]int64{
+		"idleTimeoutSeconds":            7200,
+		"absoluteTimeoutSeconds":        86400,
+		"offlineIdleTimeoutSeconds":     2592000,
+		"offlineAbsoluteTimeoutSeconds": 7776000,
+	}, layers.Merged)
 
 	defer ts.call(http.MethodPut, "/server-config/session", map[string]any{}, nil)
 	status, raw = ts.call(http.MethodPut, "/server-config/session", map[string]any{"idleTimeoutSeconds": 1800}, nil)
@@ -33,4 +38,6 @@ func (ts *ControlPlaneTestSuite) TestTheSessionSectionIsAuthoredHere() {
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 	ts.Regexp(`idleTimeoutSeconds"?:\s*1800\b`, exported.Resources, "the export must carry the written timeout")
 	ts.NotContains(exported.Resources, "absoluteTimeoutSeconds", "the export must carry only what was set")
+	ts.NotContains(exported.Resources, "offlineIdleTimeoutSeconds", "the export must omit unset offline limits")
+	ts.NotContains(exported.Resources, "offlineAbsoluteTimeoutSeconds", "the export must omit unset offline limits")
 }

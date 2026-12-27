@@ -99,8 +99,12 @@ function validate(
   }
   const offlineIdle: number | undefined = payload.offlineIdleTimeoutSeconds;
   const offlineAbsolute: number | undefined = payload.offlineAbsoluteTimeoutSeconds ?? defaultOfflineAbsolute;
-  if (Object.keys(errors).length === 0 && offlineIdle !== undefined &&
-      offlineAbsolute !== undefined && offlineIdle > offlineAbsolute) {
+  if (
+    Object.keys(errors).length === 0 &&
+    offlineIdle !== undefined &&
+    offlineAbsolute !== undefined &&
+    offlineIdle > offlineAbsolute
+  ) {
     errors[changed ?? 'offlineIdleTimeoutSeconds'] = t(
       'settings:session.validation.offlineIdleExceedsAbsolute',
       "The offline idle timeout can't be longer than the offline absolute timeout.",

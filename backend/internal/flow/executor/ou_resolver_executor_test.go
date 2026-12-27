@@ -550,7 +550,7 @@ func (suite *OUResolverExecutorTestSuite) TestExecute_Prompt_DeclaredHandleInput
 
 func (suite *OUResolverExecutorTestSuite) TestExecute_Prompt_DirectChildrenOnly_IgnoresStringProperty() {
 	ctx := suite.directChildrenCtx("", ouIDKey, "grandchild")
-	ctx.NodeProperties[common.NodePropertyOUDirectChildrenOnly] = "true"
+	ctx.NodeProperties[common.NodePropertyOUDirectChildrenOnly] = dataValueTrue
 	suite.mockOUService.On("IsParent", mock.Anything, testParentOUID, "grandchild").
 		Return(true, (*tidcommon.ServiceError)(nil))
 

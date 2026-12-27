@@ -37,9 +37,6 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
-// Service is the SSO session capability. It wraps every session-store operation so callers (the
-// flow executors) depend only on this interface and never touch the stores directly. Construct it
-// with Initialize.
 // OfflineSessionCreator creates a separately consented offline session through the existing session service.
 // It is kept separate from Service so existing callers and mocks need not depend on offline grant issuance.
 type OfflineSessionCreator interface {
@@ -52,10 +49,14 @@ type consentSessionStore interface {
 	ListByConsentID(ctx context.Context, consentID string) ([]Session, error)
 }
 
+// OfflineSessionTerminator terminates an offline session by its ID.
 type OfflineSessionTerminator interface {
 	TerminateOffline(ctx context.Context, sessionID string) error
 }
 
+// Service is the SSO session capability. It wraps every session-store operation so callers (the
+// flow executors) depend only on this interface and never touch the stores directly. Construct it
+// with Initialize.
 type Service interface {
 	// Resolve returns the live session for the given flow, or nil when none applies: no or expired
 	// session, a session from a different flow, or one established at an incompatible flow version.
@@ -192,7 +193,6 @@ type SaveCheckpointInput struct {
 	ClientInfo ClientInfo
 }
 
-// CreateDirectInput carries what recording a direct session needs.
 // CreateOfflineInput carries the authorization-code grant facts needed to establish an OFFLINE session.
 type CreateOfflineInput struct {
 	SessionID       string
@@ -206,6 +206,7 @@ type CreateOfflineInput struct {
 	ClientInfo      ClientInfo
 }
 
+// CreateDirectInput carries what recording a direct session needs.
 type CreateDirectInput struct {
 	// SessionID is the id the login's assertion carries as sid.
 	SessionID string
@@ -478,7 +479,8 @@ func (s *service) CreateDirect(ctx context.Context, in CreateDirectInput) error 
 func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) error {
 	if in.SessionID == "" || in.OriginSessionID == "" || in.SubjectID == "" || in.AppID == "" ||
 		in.TokenFamilyID == "" || in.ConsentID == "" {
-		return fmt.Errorf("offline session requires session, origin, subject, application, token-family and consent ids")
+		return fmt.Errorf(
+			"offline session requires session, origin, subject, application, token-family and consent ids")
 	}
 
 	participantOU, err := s.participantOU(ctx, in.SubjectID, participantOUID(ctx))
@@ -1218,7 +1220,8 @@ func (s *service) announceRemoval(ctx context.Context, r sessionRemoval, reason 
 	s.auditRemoval(ctx, r.removed, reason, actor)
 	// A removed application has no registration left to deliver to, so only a suspended one is told.
 	if reason == TerminationReasonApplicationSuspended && len(r.removed) > 0 {
-		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID, SubjectID: r.sess.SubjectID, Type: terminationSessionType(r.sess.Type),
+		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID,
+			SubjectID: r.sess.SubjectID, Type: terminationSessionType(r.sess.Type),
 			Participants: r.removed, Reason: reason, Bulk: bulk})
 	}
 	if r.ended != nil {
@@ -1239,7 +1242,8 @@ func (s *service) endEmptySession(ctx context.Context, sess Session, reason Term
 	if err := s.revokeFamilies(ctx, joined); err != nil {
 		return nil, err
 	}
-	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID, Type: terminationSessionType(sess.Type), Participants: joined,
+	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID,
+		Type: terminationSessionType(sess.Type), Participants: joined,
 		Reason: reason}, nil
 }
 

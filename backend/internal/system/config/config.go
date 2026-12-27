@@ -887,21 +887,22 @@ type LogTimeRotationConfig struct {
 // DelegatedApplicationPolicy is a server-owner managed, explicit OAuth permission ceiling.
 // A fresh Generation is required whenever a grant is reinstated.
 type DelegatedApplicationPolicy struct {
-	Enabled             bool     `yaml:"enabled" json:"enabled"`
-	Generation          string   `yaml:"generation" json:"generation"`
-	ApplicationID       string   `yaml:"application_id" json:"application_id"`
-	ClientID            string   `yaml:"client_id" json:"client_id"`
-	SubjectID           string   `yaml:"subject_id" json:"subject_id"`
-	OrganizationUnitID  string   `yaml:"organization_unit_id" json:"organization_unit_id"`
-	ResourceServerID    string   `yaml:"resource_server_id" json:"resource_server_id"`
-	ResourceIdentifier  string   `yaml:"resource_identifier" json:"resource_identifier"`
-	Permissions         []string `yaml:"permissions" json:"permissions"`
+	Enabled            bool     `yaml:"enabled" json:"enabled"`
+	Generation         string   `yaml:"generation" json:"generation"`
+	ApplicationID      string   `yaml:"application_id" json:"application_id"`
+	ClientID           string   `yaml:"client_id" json:"client_id"`
+	SubjectID          string   `yaml:"subject_id" json:"subject_id"`
+	OrganizationUnitID string   `yaml:"organization_unit_id" json:"organization_unit_id"`
+	ResourceServerID   string   `yaml:"resource_server_id" json:"resource_server_id"`
+	ResourceIdentifier string   `yaml:"resource_identifier" json:"resource_identifier"`
+	Permissions        []string `yaml:"permissions" json:"permissions"`
 }
 
 // OAuthConfig is the yaml/json-loaded OAuth section for the server. It mirrors every field
 // of engineconfig.OAuthConfig except the configs which are settable only through thunderidengine.
 type OAuthConfig struct {
-	DelegatedApplications   []DelegatedApplicationPolicy            `yaml:"delegated_applications" json:"delegated_applications"`
+	DelegatedApplications []DelegatedApplicationPolicy `yaml:"delegated_applications" json:"delegated_applications"`
+
 	RefreshToken             engineconfig.RefreshTokenConfig         `yaml:"refresh_token" json:"refresh_token"`
 	AuthorizationCode        engineconfig.AuthorizationCodeConfig    `yaml:"authorization_code" json:"authorization_code"`       //nolint:lll
 	AuthorizationRequest     engineconfig.AuthorizationRequestConfig `yaml:"authorization_request" json:"authorization_request"` //nolint:lll

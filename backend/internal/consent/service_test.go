@@ -272,7 +272,9 @@ func (s *ConsentServiceTestSuite) TestUpdateConsent_WithdrawsOfflineGrantBeforeP
 	})
 	s.mockStore.On("GetConsent", mock.Anything, "c1").Return(existing, nil).Twice()
 	s.mockStore.On("UpdateConsent", mock.Anything, mock.AnythingOfType("*consent.Consent")).
-		Run(func(mock.Arguments) { s.True(terminated, "offline grants must be revoked before consent withdrawal is persisted") }).
+		Run(func(mock.Arguments) {
+			s.True(terminated, "offline grants must be revoked before consent withdrawal is persisted")
+		}).
 		Return(nil)
 
 	updated, svcErr := s.service.UpdateConsent(context.Background(), "c1", s.validCreateRequest())

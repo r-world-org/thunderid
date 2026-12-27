@@ -11,6 +11,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 )
 
 // cacheBackedOUStore wraps an organizationUnitStoreInterface with in-memory caching
@@ -129,6 +130,15 @@ func (s *cacheBackedOUStore) DeleteOrganizationUnit(ctx context.Context, id stri
 	if handleParentKey != "" {
 		s.deleteHandleParentCacheKey(ctx, handleParentKey)
 	}
+	// A read before the transaction commits can refill either cache with the old row.
+	// Drop both again after the transaction ends, including on rollback.
+	transaction.OnTransactionEnd(ctx, func() {
+		cacheCtx := context.WithoutCancel(ctx)
+		s.invalidateOUByID(cacheCtx, id)
+		if handleParentKey != "" {
+			s.deleteHandleParentCacheKey(cacheCtx, handleParentKey)
+		}
+	})
 	return nil
 }
 

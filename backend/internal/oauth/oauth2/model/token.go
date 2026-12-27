@@ -99,9 +99,9 @@ type TokenDTO struct {
 type TokenResponseDTO struct {
 	// DelegationPolicy is copied to the signed refresh token, never to the HTTP response.
 	DelegationPolicy string `json:"-"`
-	AccessToken  TokenDTO
-	RefreshToken TokenDTO
-	IDToken      TokenDTO
+	AccessToken      TokenDTO
+	RefreshToken     TokenDTO
+	IDToken          TokenDTO
 	// CorrelationID is the correlation identifier of the authorization grant these tokens were issued
 	// against, when the grant carries one (the login flow's execution id, arriving via the
 	// authorization code). Reported on the token issuance event so it stitches to the flow's own
