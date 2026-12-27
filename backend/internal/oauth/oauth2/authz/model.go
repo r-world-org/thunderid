@@ -22,6 +22,8 @@ type OAuthMessage struct {
 
 // AuthorizationCode represents the authorization code.
 type AuthorizationCode struct {
+	// DelegationPolicy binds the code to the policy under which it was authorized.
+	DelegationPolicy string `json:",omitempty"`
 	CodeID              string
 	Code                string
 	ClientID            string

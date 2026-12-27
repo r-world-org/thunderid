@@ -14,6 +14,8 @@ import (
 
 // OAuthParameters represents the parameters required for OAuth2 authorization.
 type OAuthParameters struct {
+	// DelegationPolicy is the issuer-validated policy fingerprint persisted with this request.
+	DelegationPolicy string `json:",omitempty"`
 	State               string
 	ClientID            string
 	RedirectURI         string

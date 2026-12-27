@@ -67,6 +67,7 @@ func newGrantHandlerProvider(
 		codeGrant = newAuthorizationCodeGrantHandler(
 			authzService, tokenBuilder, attrCacheService, resourceService, enforcementService, ssoSession,
 			authzDetails)
+		codeGrant.delegatedAuthz = rbacAuthzService
 		grantProvider.authorizationCodeGrantHandler = codeGrant
 	}
 	if isGrantTypeAllowed(allowedGrantTypes, providers.GrantTypeRefreshToken) {
