@@ -125,7 +125,8 @@ describe('OAuth2ConfigSection', () => {
         />,
       );
 
-      const offlineSwitch = screen.getByRole('switch', {name: 'Allow offline access'});
+      const offlineAccessLabel = 'applications:edit.advanced.labels.allowOfflineAccess';
+      const offlineSwitch = screen.getByRole('switch', {name: offlineAccessLabel});
       expect(offlineSwitch).not.toBeChecked();
       await user.click(offlineSwitch);
       expect(onOAuth2ConfigChange).toHaveBeenCalledWith({allowOfflineAccess: true});
@@ -138,7 +139,7 @@ describe('OAuth2ConfigSection', () => {
           onOAuth2ConfigChange={onOAuth2ConfigChange}
         />,
       );
-      expect(screen.queryByRole('switch', {name: 'Allow offline access'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', {name: offlineAccessLabel})).not.toBeInTheDocument();
     });
 
     it('should display all grant types as chips', () => {
