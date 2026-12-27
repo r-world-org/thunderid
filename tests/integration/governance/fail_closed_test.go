@@ -15,8 +15,8 @@ const (
 	failClosedGovernanceClientID     = "governance_fail_closed_client"
 	failClosedGovernanceClientSecret = "governance_fail_closed_secret"
 
-	// noRevocationStorePath points database.runtime_persistent at a SQLite file holding only the
-	// runtime table, so governance reads and writes work while every revocation write fails. It has no
+	// noRevocationStorePath points database.runtime_persistent at an isolated SQLite fixture
+	// where deny-list reads work but writes fail. It has no
 	// directory component, so it resolves against the server home under every database profile.
 	noRevocationStorePath = "governance_no_revocation_store.db"
 
@@ -218,9 +218,9 @@ func (ts *FailClosedTestSuite) repairRuntimeRecord(entityID string) {
 	}
 }
 
-// breakRevocationStore points runtime_persistent at a database holding only the runtime table, turns
-// the event sink on and restarts. The admin token is not re-obtained: it was issued before and stays valid across the
-// restart, while issuing a new one may need a store this database lacks.
+// breakRevocationStore points runtime_persistent at a readable database that rejects revocation writes,
+// turns the event sink on and restarts. The admin token is retained across the restart. A readable
+// deny-list snapshot is required so Resource Server enforcement can still authenticate the caller.
 func (ts *FailClosedTestSuite) breakRevocationStore() {
 	original, err := testutils.ReadDeploymentConfigKey("database")
 	ts.Require().NoError(err, "failed to read the database section of deployment.yaml")
@@ -228,8 +228,8 @@ func (ts *FailClosedTestSuite) breakRevocationStore() {
 	ts.Require().True(ok, "deployment.yaml has no database section")
 	ts.originalDatabaseConfig = originalMap
 
-	ts.Require().NoError(testutils.CreateEntityRuntimeOnlyDB(noRevocationStorePath),
-		"failed to create the database without a revocation store")
+	ts.Require().NoError(testutils.CreateRevocationWriteFailureDB(noRevocationStorePath),
+		"failed to create the database with revocation write failures")
 	patch := testutils.ObservabilityFileSinkPatch(failClosedEventLogPath(), true)
 
 	broken := make(map[string]interface{}, len(originalMap))
@@ -245,8 +245,8 @@ func (ts *FailClosedTestSuite) breakRevocationStore() {
 
 	ts.configBroken = true
 	ts.Require().NoError(testutils.PatchDeploymentConfig(patch),
-		"failed to point runtime_persistent at the database without a revocation store")
-	ts.Require().NoError(testutils.RestartServer(), "the server must boot without a revocation store")
+		"failed to point runtime_persistent at the revocation write failure database")
+	ts.Require().NoError(testutils.RestartServer(), "the server must boot with readable revocation state")
 }
 
 // restoreRuntimePersistentDB puts the captured database section back, turns the event sink off,
