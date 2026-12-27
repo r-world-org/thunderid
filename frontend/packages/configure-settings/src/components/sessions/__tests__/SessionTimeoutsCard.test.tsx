@@ -43,7 +43,12 @@ const builtInDefaults: Required<SessionValue> = {
 const section = (overrides: Partial<SessionConfigResponse> = {}): SessionConfigResponse => ({
   readOnly: {},
   writable: {absoluteTimeoutSeconds: 43200},
-  merged: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000},
+  merged: {
+    idleTimeoutSeconds: 7200,
+    absoluteTimeoutSeconds: 43200,
+    offlineIdleTimeoutSeconds: 2592000,
+    offlineAbsoluteTimeoutSeconds: 7776000,
+  },
   ...overrides,
 });
 

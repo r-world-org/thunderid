@@ -200,7 +200,7 @@ func (e *consentExecutor) checkConsent(ctx *providers.NodeContext, execResp *pro
 	}
 
 	offlineAccessRequested := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyOfflineAccessRequested) == "true"
+		common.RuntimeKeyOfflineAccessRequested) == dataValueTrue
 
 	// An offline grant must have a fresh, explicit decision. Fail closed if the consent provider
 	// cannot produce a prompt, rather than silently treating prompt=consent as approval.
@@ -296,7 +296,7 @@ func (e *consentExecutor) addValidityInput(ctx *providers.NodeContext, execResp 
 	if !e.promptsValidityPeriod(ctx) || e.alwaysPromptsConsent(ctx) {
 		return
 	}
-	execResp.AdditionalData[common.DataPromptConsentValidity] = "true"
+	execResp.AdditionalData[common.DataPromptConsentValidity] = dataValueTrue
 	execResp.AdditionalData[common.DataMaxConsentValidity] =
 		strconv.FormatInt(noExpiryAsZero(e.configuredValidityPeriod(ctx)), 10)
 }
@@ -382,7 +382,7 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 
 	failOnDeny, _ := ctx.NodeProperties[propertyKeyConsentFailOnDeny].(bool)
 	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyOfflineAccessRequested) == "true" {
+		common.RuntimeKeyOfflineAccessRequested) == dataValueTrue {
 		failOnDeny = true
 	}
 
@@ -461,7 +461,7 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 
 	// A one-time consent is deliberately not a durable authorization for background access.
 	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
-		common.RuntimeKeyOfflineAccessRequested) == "true" && decisions.OneTime {
+		common.RuntimeKeyOfflineAccessRequested) == dataValueTrue && decisions.OneTime {
 		logger.Debug(ctx.Context, "Offline access cannot be granted from a one-time consent decision")
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrConsentDenied
@@ -623,13 +623,13 @@ func (e *consentExecutor) setConsentRuntimeData(execResp *providers.ExecutorResp
 			if element.Name != "offline_access" {
 				continue
 			}
-			execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentDecided] = "true"
+			execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentDecided] = dataValueTrue
 			if element.IsUserApproved {
-				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
+				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = dataValueTrue
 				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
 				if consent.ValidityTime > 0 {
 					execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(
-				consent.ValidityTime, 10)
+						consent.ValidityTime, 10)
 				}
 			}
 			return

@@ -27,7 +27,7 @@ func TestManagedApplicationFlowUsesOnlyApplicationRole(t *testing.T) {
 		Enabled: true, Generation: "fixture-v1", ApplicationID: "app-fixture", ClientID: "client-fixture",
 		SubjectID: "user-fixture", OrganizationUnitID: "ou-fixture", ResourceServerID: "resource-fixture",
 		ResourceIdentifier: "https://example.test/mcp",
-		Permissions: []string{"github-mcp-read", "plane-mcp-read", "kubernetes-mcp-read", "grafana-mcp-read"},
+		Permissions:        []string{"github-mcp-read", "plane-mcp-read", "kubernetes-mcp-read", "grafana-mcp-read"},
 	}
 	cfg := &config.Config{OAuth: config.OAuthConfig{DelegatedApplications: []config.DelegatedApplicationPolicy{p}}}
 	if err := config.InitializeServerRuntime("test", cfg); err != nil {
@@ -67,11 +67,11 @@ func TestManagedApplicationFlowUsesOnlyApplicationRole(t *testing.T) {
 		Context: context.Background(), FlowType: providers.FlowTypeAuthentication, AuthUser: authUser,
 		Application: providers.Application{ID: p.ApplicationID, OUID: p.OrganizationUnitID},
 		RuntimeData: map[string]string{
-			common.RuntimeKeyClientID: p.ClientID,
-			common.RuntimeKeyAuthorizationRequestID: "request-fixture",
+			common.RuntimeKeyClientID:                 p.ClientID,
+			common.RuntimeKeyAuthorizationRequestID:   "request-fixture",
 			common.RuntimeKeyResourceServerIdentifier: p.ResourceIdentifier,
-			requestedPermissionsKey: strings.Join(p.Permissions, " "),
-			delegation.RuntimeKey: policy.Fingerprint(),
+			requestedPermissionsKey:                   strings.Join(p.Permissions, " "),
+			delegation.RuntimeKey:                     policy.Fingerprint(),
 		},
 	})
 	if err != nil || resp == nil || resp.Status != providers.ExecComplete ||

@@ -42,13 +42,13 @@ import (
 
 const (
 	testOfflineConsentID = "consent-123"
-	testAccessToken  = "test-access-token"  //nolint:gosec // Test token, not a real credential
-	testRefreshToken = "test-refresh-token" //nolint:gosec // Test token, not a real credential
-	testIDToken      = "test-id-token"      //nolint:gosec // Test token, not a real credential
-	testUserName     = "John Doe"
-	testAppID        = "app123"
-	testCacheID      = "test-cache-id"
-	testIDJAGAud     = "https://rs.example.com"
+	testAccessToken      = "test-access-token"  //nolint:gosec // Test token, not a real credential
+	testRefreshToken     = "test-refresh-token" //nolint:gosec // Test token, not a real credential
+	testIDToken          = "test-id-token"      //nolint:gosec // Test token, not a real credential
+	testUserName         = "John Doe"
+	testAppID            = "app123"
+	testCacheID          = "test-cache-id"
+	testIDJAGAud         = "https://rs.example.com"
 )
 
 type TokenBuilderTestSuite struct {
@@ -3054,7 +3054,7 @@ func (suite *TokenBuilderTestSuite) TestBuildAccessToken_CarriesSessionIDAsSid()
 	ctx := &AccessTokenBuildContext{
 		Subject: "user123", Audiences: []string{"app123"}, ClientID: "test-client",
 		SubjectAttributes: map[string]interface{}{constants.ClaimSessionID: "attacker-supplied"},
-		OAuthApp: suite.oauthApp, SessionID: testSessionID, ValidityPeriod: 3600,
+		OAuthApp:          suite.oauthApp, SessionID: testSessionID, ValidityPeriod: 3600,
 	}
 
 	suite.mockJWTService.On("GenerateJWTAt",
@@ -3075,7 +3075,7 @@ func (suite *TokenBuilderTestSuite) TestBuildAccessToken_OmitsSidWithoutSession(
 	ctx := &AccessTokenBuildContext{
 		Subject: "user123", Audiences: []string{"app123"}, ClientID: "test-client",
 		SubjectAttributes: map[string]interface{}{constants.ClaimSessionID: "attacker-supplied"},
-		OAuthApp: suite.oauthApp, ValidityPeriod: 3600,
+		OAuthApp:          suite.oauthApp, ValidityPeriod: 3600,
 	}
 
 	suite.mockJWTService.On("GenerateJWTAt",
@@ -3495,7 +3495,7 @@ func (suite *TokenBuilderTestSuite) TestBuildIDToken_BuilderOwnedClaims_NotSuppl
 			_, hasACR := claims["acr"]
 			return claims["auth_time"] == int64(1700000000) && claims[constants.RequestParamNonce] == "real-nonce" &&
 				claims[constants.ClaimSessionID] == testSessionID &&
-					claims[constants.ClaimConsentID] == testOfflineConsentID && !hasACR &&
+				claims[constants.ClaimConsentID] == testOfflineConsentID && !hasACR &&
 				claims["email"] == "real@example.com"
 		}), mock.Anything, mock.Anything,
 	).Return(testIDToken, time.Now().Unix(), nil)

@@ -1309,7 +1309,7 @@ func (as *authorizeService) mintAuthorizationCode(ctx context.Context, authID st
 			if !valid {
 				authErr = &AuthorizationError{
 					Code:              oauth2const.ErrorAccessDenied,
-				Message:           "Application delegation refused",
+					Message:           "Application delegation refused",
 					SendErrorToClient: true, ClientRedirectURI: request.RedirectURI, State: request.State,
 				}
 				return errors.New("application delegation refused")

@@ -386,22 +386,23 @@ func (h *authorizationCodeGrantHandler) prepareCodeSession(ctx context.Context, 
 	if offlineRequested {
 		if h.enforcementService == nil {
 			return "", "", time.Time{}, nil, &model.ErrorResponse{
-			Error: constants.ErrorServerError, ErrorDescription: "Offline grant revocation enforcement is unavailable",
-		}
+				Error: constants.ErrorServerError,
+				ErrorDescription: "Offline grant revocation enforcement is unavailable",
+			}
 		}
 		if revokeErr := h.enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{
 			EstablishedAt: authCode.TimeCreated,
-			Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}},
+			Criteria:      []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}},
 		}); revokeErr != nil {
 			return "", "", time.Time{}, nil, &model.ErrorResponse{
-			Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline consent has been withdrawn",
-		}
+				Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline consent has been withdrawn",
+			}
 		}
 		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" ||
 			authCode.ConsentID == "" || h.ssoSession == nil {
 			return "", "", time.Time{}, nil, &model.ErrorResponse{
-				Error: constants.ErrorInvalidGrant,
-					ErrorDescription: "Offline access is not available for this authorization",
+				Error:            constants.ErrorInvalidGrant,
+				ErrorDescription: "Offline access is not available for this authorization",
 			}
 		}
 		creator, ok := any(h.ssoSession).(session.OfflineSessionCreator)
@@ -412,21 +413,24 @@ func (h *authorizationCodeGrantHandler) prepareCodeSession(ctx context.Context, 
 		}
 		offlineSessionID, idErr := sysutils.GenerateUUIDv7()
 		if idErr != nil {
-			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, idErr, "Failed to create offline session")
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, idErr,
+				"Failed to create offline session")
 		}
 		offlineTokenFamilyID, familyErr := sysutils.GenerateUUIDv7()
 		if familyErr != nil {
-			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, familyErr, "Failed to create offline token family")
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, familyErr,
+				"Failed to create offline token family")
 		}
 		tokenFamilyID = offlineTokenFamilyID
 		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
 			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
 			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID,
-				TokenFamilyID: tokenFamilyID,
+			TokenFamilyID: tokenFamilyID,
 			ConsentID:     authCode.ConsentID,
 			ConsentExpiry: authCode.ConsentExpiry,
 		}); createErr != nil {
-			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, createErr,
+				"Failed to create offline session")
 		}
 		sessionID = offlineSessionID
 		var live bool
@@ -443,13 +447,15 @@ func (h *authorizationCodeGrantHandler) prepareCodeSession(ctx context.Context, 
 			if deadlineErr == nil {
 				deadlineErr = fmt.Errorf("new offline session is not live")
 			}
-			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Offline session state could not be verified")
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, deadlineErr,
+				"Offline session state could not be verified")
 		}
 	} else {
 		var deadlineErr error
 		sessionDeadline, deadlineErr = loginSessionDeadline(ctx, h.ssoSession, authCode.SessionID)
 		if deadlineErr != nil {
-			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Session state could not be verified")
+			return "", "", time.Time{}, nil, tokenBuildErrorResponse(ctx, logger, deadlineErr,
+				"Session state could not be verified")
 		}
 	}
 	return sessionID, tokenFamilyID, sessionDeadline, cleanupOffline, nil

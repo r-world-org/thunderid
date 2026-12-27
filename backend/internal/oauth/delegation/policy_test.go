@@ -24,7 +24,10 @@ func fixture() (Policy, *providers.OAuthClient, *providers.ResourceServer) {
 		ID: p.ApplicationID, ClientID: p.ClientID, OUID: p.OrganizationUnitID,
 		EntityCategory: providers.EntityCategoryApp, PKCERequired: true,
 		TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodNone,
-		GrantTypes: []providers.GrantType{providers.GrantTypeAuthorizationCode, providers.GrantTypeRefreshToken},
+		GrantTypes: []providers.GrantType{
+			providers.GrantTypeAuthorizationCode,
+			providers.GrantTypeRefreshToken,
+		},
 	}
 	rs := &providers.ResourceServer{ID: p.ResourceServerID, Identifier: p.ResourceIdentifier,
 		OUID: p.OrganizationUnitID}
@@ -33,8 +36,8 @@ func fixture() (Policy, *providers.OAuthClient, *providers.ResourceServer) {
 
 type roleProvider struct {
 	providers.AuthorizationProvider
-	t *testing.T
-	p Policy
+	t    *testing.T
+	p    Policy
 	held []string
 	fail bool
 }
@@ -53,7 +56,7 @@ func (f roleProvider) EvaluateAccessBatch(_ context.Context,
 			f.t.Fatal("evaluation did not use exact application role context")
 		}
 		resp.Evaluations = append(resp.Evaluations, providers.AccessEvaluationResponse{
-			Decision: slices.Contains(f.held, e.Permission.Name),
+			Decision:       slices.Contains(f.held, e.Permission.Name),
 			GrantedInstead: []string{"owner-write"},
 		})
 	}
@@ -80,9 +83,9 @@ func TestGrantBindingAndRole(t *testing.T) {
 		t.Fatal("narrow refresh denied")
 	}
 	for _, tc := range []struct {
-		name string
+		name                      string
 		subject, category, marker string
-		scopes []string
+		scopes                    []string
 	}{
 		{"wrong subject", "other-user", userCategory, binding, p.Permissions},
 		{"wrong category", p.SubjectID, providers.EntityCategoryAgent.String(), binding, p.Permissions},
@@ -124,7 +127,9 @@ func TestClientResourceIsolation(t *testing.T) {
 		func(a *providers.OAuthClient) { a.ClientID = "other-client" },
 		func(a *providers.OAuthClient) { a.OUID = "other-ou" },
 		func(a *providers.OAuthClient) { a.PKCERequired = false },
-		func(a *providers.OAuthClient) { a.GrantTypes = []providers.GrantType{providers.GrantTypeClientCredentials} },
+		func(a *providers.OAuthClient) {
+			a.GrantTypes = []providers.GrantType{providers.GrantTypeClientCredentials}
+		},
 		func(a *providers.OAuthClient) { a.ScopeClaims = map[string][]string{"github-mcp-read": {"sub"}} },
 	} {
 		copy := *app

@@ -51,12 +51,12 @@ type InboundClientProvider interface {
 
 // consentService is the default implementation of ConsentServiceInterface.
 type consentService struct {
-	consentStore          consentStoreInterface
-	transactioner         providers.Transactioner
-	inboundClientProvider InboundClientProvider
-	bus                   eventbus.EventBusInterface
+	consentStore             consentStoreInterface
+	transactioner            providers.Transactioner
+	inboundClientProvider    InboundClientProvider
+	bus                      eventbus.EventBusInterface
 	offlineSessionTerminator OfflineSessionTerminator
-	logger                *log.Logger
+	logger                   *log.Logger
 }
 
 // newConsentService creates a new consent service backed by the database store. The inbound client

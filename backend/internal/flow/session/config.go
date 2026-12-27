@@ -17,9 +17,10 @@ import (
 // Config is the value of the server-config "session" section: how long an SSO session lasts.
 // Durations are in seconds; an omitted value takes its default.
 type Config struct {
-	IdleTimeoutSeconds     int64 `json:"idleTimeoutSeconds,omitempty"     yaml:"idleTimeoutSeconds,omitempty"`
-	AbsoluteTimeoutSeconds int64 `json:"absoluteTimeoutSeconds,omitempty" yaml:"absoluteTimeoutSeconds,omitempty"`
-	OfflineIdleTimeoutSeconds int64 `json:"offlineIdleTimeoutSeconds,omitempty" yaml:"offlineIdleTimeoutSeconds,omitempty"` //nolint:lll // Preserve the JSON and YAML wire names.
+	IdleTimeoutSeconds            int64 `json:"idleTimeoutSeconds,omitempty"     yaml:"idleTimeoutSeconds,omitempty"`
+	AbsoluteTimeoutSeconds        int64 `json:"absoluteTimeoutSeconds,omitempty" yaml:"absoluteTimeoutSeconds,omitempty"`
+
+	OfflineIdleTimeoutSeconds     int64 `json:"offlineIdleTimeoutSeconds,omitempty" yaml:"offlineIdleTimeoutSeconds,omitempty"`         //nolint:lll // Preserve the JSON and YAML wire names.
 	OfflineAbsoluteTimeoutSeconds int64 `json:"offlineAbsoluteTimeoutSeconds,omitempty" yaml:"offlineAbsoluteTimeoutSeconds,omitempty"` //nolint:lll // Preserve the JSON and YAML wire names.
 	// decodeErr is why a strict decode refused the value, such as a field the section does not have.
 	// Validate refuses a write with it, while a value stored before still loads.
@@ -157,8 +158,8 @@ func (configHandler) Merge(readOnly, writable any) any {
 // session cuts its idle timeout to its absolute lifetime when applying the section.
 func (h configHandler) Default() any {
 	return Config{
-		IdleTimeoutSeconds:     int64(min(defaultIdleTimeout, h.limits.maxIdle) / time.Second),
-		AbsoluteTimeoutSeconds: int64(min(defaultAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
+		IdleTimeoutSeconds:            int64(min(defaultIdleTimeout, h.limits.maxIdle) / time.Second),
+		AbsoluteTimeoutSeconds:        int64(min(defaultAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
 		OfflineIdleTimeoutSeconds:     int64(min(defaultOfflineIdleTimeout, h.limits.maxIdle) / time.Second),
 		OfflineAbsoluteTimeoutSeconds: int64(min(defaultOfflineAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
 	}

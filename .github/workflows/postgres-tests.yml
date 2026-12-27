@@ -1,10 +1,10 @@
-name: PLN-20 targeted lint and formatting diagnostic
+name: PLN-20 remaining lint and frontend test diagnostic
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  validate-candidate:
+  validate-backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -16,10 +16,44 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gofmt -w backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/consent/service.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
+          gofmt -w backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/application/handler_test.go backend/internal/application/service_test.go backend/internal/consent/service.go backend/internal/consent/service_test.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/model.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/oauth/oauth2/model/parameter.go backend/internal/oauth/oauth2/model/token.go backend/internal/oauth/oauth2/tokenservice/model.go backend/internal/system/config/config.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
           echo FORMAT_DIFF_BEGIN
-          git diff --no-ext-diff -- backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/consent/service.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
+          git diff --no-ext-diff -- backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/application/handler_test.go backend/internal/application/service_test.go backend/internal/consent/service.go backend/internal/consent/service_test.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/model.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/oauth/oauth2/model/parameter.go backend/internal/oauth/oauth2/model/token.go backend/internal/oauth/oauth2/tokenservice/model.go backend/internal/system/config/config.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
           echo FORMAT_DIFF_END
-          sha256sum backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/consent/service.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
+          sha256sum backend/internal/flow/executor/auth_assert_executor.go backend/internal/flow/executor/authz_executor.go backend/internal/oauth/oauth2/token/service.go backend/internal/oauth/oauth2/granthandlers/refresh_token.go backend/internal/oauth/oauth2/granthandlers/authorization_code.go backend/internal/flow/executor/consent_executor.go backend/internal/flow/executor/consent_executor_test.go backend/internal/flow/executor/ou_resolver_executor_test.go backend/internal/oauth/oauth2/tokenservice/builder_test.go backend/internal/application/handler_test.go backend/internal/application/service_test.go backend/internal/consent/service.go backend/internal/consent/service_test.go backend/internal/flow/executor/delegation_test.go backend/internal/flow/session/config.go backend/internal/oauth/delegation/policy.go backend/internal/oauth/delegation/policy_test.go backend/internal/oauth/oauth2/authz/model.go backend/internal/oauth/oauth2/authz/service.go backend/internal/oauth/oauth2/authz/service_test.go backend/internal/oauth/oauth2/model/parameter.go backend/internal/oauth/oauth2/model/token.go backend/internal/oauth/oauth2/tokenservice/model.go backend/internal/system/config/config.go backend/internal/system/revocationcache/source_db.go backend/cmd/server/servicemanager.go backend/internal/flow/session/config_test.go backend/internal/flow/session/service.go backend/internal/flow/session/service_test.go backend/internal/flow/session/state.go backend/internal/flow/session/state_test.go backend/internal/flow/session/store.go backend/internal/flow/session/store_constants.go backend/internal/oauth/oauth2/granthandlers/refresh_token_test.go backend/internal/oauth/oauth2/utils/oauthutils.go tests/integration/controlplane/session_section_test.go
       - run: make golangci-lint
       - run: make lint_backend
+  validate-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
+      options: --user root
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      HOME: /root
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          corepack enable
+          corepack prepare pnpm@12.25.1 --activate
+          pnpm install --frozen-lockfile
+      - name: Native frontend formatter
+        run: |
+          pnpm format:fix
+          echo FRONTEND_FORMAT_DIFF_BEGIN
+          git diff --no-ext-diff -- frontend
+          echo FRONTEND_FORMAT_DIFF_END
+          pnpm format:check
+      - uses: ./.github/actions/setup-turbo-cache
+      - name: Build package dependencies
+        run: pnpm --dir frontend build:packages --summarize
+      - name: Verify session timeouts
+        run: pnpm --filter @thunderid/configure-settings test -- src/hooks/__tests__/useSessionTimeoutsDraft.test.ts src/components/sessions/__tests__/SessionTimeoutsCard.test.tsx
+      - name: Verify package lint
+        run: pnpm --filter @thunderid/configure-settings lint

@@ -2695,7 +2695,7 @@ func offlineInput() CreateOfflineInput {
 	return CreateOfflineInput{
 		SessionID: "offline-1", OriginSessionID: "interactive-1", SubjectID: "user-1",
 		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline",
-			ConsentID: "consent-1",
+		ConsentID:  "consent-1",
 		ClientInfo: ClientInfo{IP: "203.0.113.11", UserAgent: "Offline client"},
 	}
 }
