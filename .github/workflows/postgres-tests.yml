@@ -156,11 +156,8 @@ jobs:
 
       # The composite action owns Go setup, artifact download, dependencies and database config.
       # Performing them twice restores the same Go cache over existing files.
-      - name: 🧪 Run PostgreSQL Integration Tests (diagnostic OU pagination only)
+      - name: 🧪 Run PostgreSQL Integration Tests (diagnostic full matrix)
         uses: ./.github/actions/run-integration-tests
-        env:
-          PACKAGE: ./composite
-          RUN: TestCompositeModeSuite/TestOrganizationUnitChildrenPagedPastCompositeLimit
         with:
           database-type: postgres
           coverage-enabled: true
