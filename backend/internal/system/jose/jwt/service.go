@@ -278,11 +278,14 @@ func (js *jwtService) VerifyJWT(
 
 	// First verify signature using the configured server key and algorithm
 	if err := js.VerifyJWTSignature(ctx, jwtToken); err != nil {
+		js.logger.Warn(ctx, "PLN20_AUTH_DIAG jwt_signature_rejected")
 		return &ErrorInvalidTokenSignature
 	}
 
 	// Then verify claims
-	return js.verifyJWTClaims(ctx, jwtToken, expectedAud, expectedIss)
+	claimErr := js.verifyJWTClaims(ctx, jwtToken, expectedAud, expectedIss)
+	if claimErr != nil { js.logger.Warn(ctx, "PLN20_AUTH_DIAG jwt_claims_rejected") }
+	return claimErr
 }
 
 // VerifyJWTWithPublicKey verifies the JWT token using the provided public key.

@@ -54,6 +54,7 @@ func (c *enforcementService) EnsureNotRevoked(ctx context.Context, identity Revo
 	}
 
 	if !c.breaker.allow() {
+		c.logger.Warn(ctx, "PLN20_AUTH_DIAG revocation_breaker_open")
 		c.logger.Debug(ctx, "Runtime-persistent DB circuit is open; failing closed for revocation check")
 		return ErrEnforcementUnavailable
 	}
@@ -64,6 +65,7 @@ func (c *enforcementService) EnsureNotRevoked(ctx context.Context, identity Revo
 			return c.failClosed(ctx, err)
 		}
 		if revoked {
+			c.logger.Warn(ctx, "PLN20_AUTH_DIAG jti_revoked")
 			c.breaker.recordSuccess()
 			return ErrTokenIDRevoked
 		}
@@ -75,6 +77,7 @@ func (c *enforcementService) EnsureNotRevoked(ctx context.Context, identity Revo
 			return c.failClosed(ctx, err)
 		}
 		if revoked {
+			c.logger.Warn(ctx, "PLN20_AUTH_DIAG criteria_revoked")
 			c.breaker.recordSuccess()
 			return ErrTokenRevoked
 		}

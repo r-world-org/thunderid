@@ -104,12 +104,14 @@ func (s *securityService) Process(r *http.Request) (context.Context, error) {
 
 	// If no authenticator found
 	if authenticator == nil {
+		if !isPublic { s.logger.Warn(r.Context(), "PLN20_AUTH_DIAG no_authenticator") }
 		return s.handleAuthError(r.Context(), isPublic, errNoHandlerFound)
 	}
 
 	// Authenticate the request
 	securityCtx, err := authenticator.Authenticate(r)
 	if err != nil {
+		if !isPublic { s.logger.Warn(r.Context(), "PLN20_AUTH_DIAG authenticator_rejected") }
 		return s.handleAuthError(r.Context(), isPublic, err)
 	}
 
@@ -123,6 +125,7 @@ func (s *securityService) Process(r *http.Request) (context.Context, error) {
 		// The token's security context is attached once the token passes this check, so a revoked token
 		// is handled like an expired one.
 		if err := s.revocationEnforcer.EnsureNotRevoked(ctx, securityCtx.revocationIdentity()); err != nil {
+			if !isPublic { s.logger.Warn(ctx, "PLN20_AUTH_DIAG revocation_rejected") }
 			return s.handleAuthError(ctx, isPublic, errInvalidToken)
 		}
 		ctx = withSecurityContext(ctx, securityCtx)
@@ -130,6 +133,7 @@ func (s *securityService) Process(r *http.Request) (context.Context, error) {
 
 	// Authorize the authenticated principal based on the permissions carried in the security context.
 	if err := s.authorize(r.WithContext(ctx)); err != nil {
+		if !isPublic { s.logger.Warn(ctx, "PLN20_AUTH_DIAG authorization_rejected") }
 		return s.handleAuthError(ctx, isPublic, err)
 	}
 
