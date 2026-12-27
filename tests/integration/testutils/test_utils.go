@@ -686,6 +686,38 @@ func CreateEntityRuntimeOnlyDB(dbPath string) error {
 	return initSQLiteDB("entity_runtime_only", schemaFile.Name(), filepath.Join(home, dbPath))
 }
 
+// CreateRevocationWriteFailureDB initializes the shipped runtime schema with fault-injection
+// triggers that reject deny-list writes. Reads (including the Resource Server snapshot) remain
+// available; this isolates issuer containment write failures from Resource Server read outages.
+// This database is an isolated integration-test fixture, never a deployment database.
+func CreateRevocationWriteFailureDB(dbPath string) error {
+	home := GetExtractedProductHome()
+	path := filepath.Join(home, dbPath)
+	schemaPath := filepath.Join(home, "dbscripts", "runtime_persistent", "sqlite.sql")
+	if err := initSQLiteDB("revocation_write_failure", schemaPath, path); err != nil {
+		return err
+	}
+
+	const triggers = `
+CREATE TRIGGER fail_revoked_token_insert BEFORE INSERT ON "REVOKED_TOKEN"
+BEGIN SELECT RAISE(ABORT, 'injected revocation write failure'); END;
+CREATE TRIGGER fail_revoked_token_update BEFORE UPDATE ON "REVOKED_TOKEN"
+BEGIN SELECT RAISE(ABORT, 'injected revocation write failure'); END;
+CREATE TRIGGER fail_criteria_insert BEFORE INSERT ON "REVOCATION_CRITERIA"
+BEGIN SELECT RAISE(ABORT, 'injected revocation write failure'); END;
+CREATE TRIGGER fail_criteria_update BEFORE UPDATE ON "REVOCATION_CRITERIA"
+BEGIN SELECT RAISE(ABORT, 'injected revocation write failure'); END;
+`
+	cmd := exec.Command("sqlite3", "-bail", path)
+	cmd.Stdin = strings.NewReader(triggers)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("failed to install revocation write fault triggers: %w", err)
+	}
+	return nil
+}
+
 // initSQLiteDB creates a SQLite database from a schema file using the sqlite3 CLI.
 func initSQLiteDB(name, schemaPath, dbPath string) error {
 	log.Printf("Initializing SQLite database: %s", name)
