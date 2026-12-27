@@ -11,12 +11,14 @@ import (
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 	"github.com/thunder-id/thunderid/tests/mocks/cachemock"
 )
 
@@ -330,6 +332,40 @@ func (s *CacheBackedOUStoreTestSuite) TestDeleteOrganizationUnit_InvalidatesBoth
 
 	_, ok = s.ouByHandleParentCache.Get(context.Background(), cache.CacheKey{Key: key})
 	s.False(ok)
+}
+
+// A reader can refill either cache from the pre-delete row while the transaction is still open.
+func (s *CacheBackedOUStoreTestSuite) TestDeleteOrganizationUnit_InvalidatesCachesAgainAtTransactionEnd() {
+	db, sqlMock, err := sqlmock.New()
+	s.Require().NoError(err)
+	defer func() { _ = db.Close() }()
+	sqlMock.ExpectBegin()
+	sqlMock.ExpectCommit()
+
+	ou := s.makeOU("marketing", nil)
+	key := handleParentCacheKey(ou.Handle, ou.Parent)
+	s.ouByIDData[ou.ID] = &ou
+	s.ouByHandleParentData[key] = &ou
+	s.mockStore.On("DeleteOrganizationUnit", mock.Anything, ou.ID).Return(nil).Once()
+
+	err = transaction.NewTransactioner(db, "ou").Transact(context.Background(),
+		func(txCtx context.Context) error {
+			if err := s.cachedStore.DeleteOrganizationUnit(txCtx, ou.ID); err != nil {
+				return err
+			}
+			s.NotContains(s.ouByIDData, ou.ID)
+			s.NotContains(s.ouByHandleParentData, key)
+
+			// Simulate a read that saw the old row before commit.
+			s.ouByIDData[ou.ID] = &ou
+			s.ouByHandleParentData[key] = &ou
+			return nil
+		})
+
+	s.Require().NoError(err)
+	s.NotContains(s.ouByIDData, ou.ID)
+	s.NotContains(s.ouByHandleParentData, key)
+	s.NoError(sqlMock.ExpectationsWereMet())
 }
 
 func (s *CacheBackedOUStoreTestSuite) TestDeleteOrganizationUnit_CacheMiss_FallsBackToStore() {
