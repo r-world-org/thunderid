@@ -113,9 +113,20 @@ func (ts *SSOLogoutTestSuite) TestSid_SharedAcrossApplicationsAndRefresh() {
 	ts.Require().True(ok, "the refreshed ID token must carry a sid claim")
 	ts.Equal(sid, refreshedSid, "the sid must survive refresh")
 
-	// Access tokens never carry sid: the session identifier stays off resource-server-facing tokens.
-	_, hasAccessSid := ts.sidClaim(first.AccessToken)
-	ts.False(hasAccessSid, "the access token must not carry a sid claim")
+	// Session-backed access tokens carry the SSO session identifier (the token builder
+	// was changed to emit sid). Check the actual binding rather than merely its presence.
+	for _, issued := range []struct {
+		name  string
+		token string
+	}{
+		{"first", first.AccessToken},
+		{"partner", partner.AccessToken},
+		{"refreshed", refreshed.AccessToken},
+	} {
+		accessSid, ok := ts.sidClaim(issued.token)
+		ts.Require().True(ok, "%s access token must carry a sid claim", issued.name)
+		ts.Equal(sid, accessSid, "%s access token must name the same SSO session", issued.name)
+	}
 }
 
 // TestSid_ChangesAfterSignOutAndReLogin verifies a sid is bound to one session: signing out and
