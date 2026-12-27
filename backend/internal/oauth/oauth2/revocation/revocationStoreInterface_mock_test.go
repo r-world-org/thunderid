@@ -104,28 +104,70 @@ func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) RunAndReturn(run
 	return _c
 }
 
-// InsertRevokedTokenIfAbsent provides a mock function for the type revocationStoreInterfaceMock.
+// InsertRevokedTokenIfAbsent provides a mock function for the type revocationStoreInterfaceMock
 func (_mock *revocationStoreInterfaceMock) InsertRevokedTokenIfAbsent(ctx context.Context, token RevokedToken) (bool, error) {
 	ret := _mock.Called(ctx, token)
+
 	if len(ret) == 0 {
 		panic("no return value specified for InsertRevokedTokenIfAbsent")
 	}
-	var inserted bool
-	if fn, ok := ret.Get(0).(func(context.Context, RevokedToken) (bool, error)); ok {
-		return fn(ctx, token)
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) (bool, error)); ok {
+		return returnFunc(ctx, token)
 	}
-	if fn, ok := ret.Get(0).(func(context.Context, RevokedToken) bool); ok {
-		inserted = fn(ctx, token)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) bool); ok {
+		r0 = returnFunc(ctx, token)
 	} else {
-		inserted = ret.Bool(0)
+		r0 = ret.Get(0).(bool)
 	}
-	var err error
-	if fn, ok := ret.Get(1).(func(context.Context, RevokedToken) error); ok {
-		err = fn(ctx, token)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, RevokedToken) error); ok {
+		r1 = returnFunc(ctx, token)
 	} else {
-		err = ret.Error(1)
+		r1 = ret.Error(1)
 	}
-	return inserted, err
+	return r0, r1
+}
+
+// revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertRevokedTokenIfAbsent'
+type revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call struct {
+	*mock.Call
+}
+
+// InsertRevokedTokenIfAbsent is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token RevokedToken
+func (_e *revocationStoreInterfaceMock_Expecter) InsertRevokedTokenIfAbsent(ctx any, token any) *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call {
+	return &revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call{Call: _e.mock.On("InsertRevokedTokenIfAbsent", ctx, token)}
+}
+
+func (_c *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call) Run(run func(ctx context.Context, token RevokedToken)) *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 RevokedToken
+		if args[1] != nil {
+			arg1 = args[1].(RevokedToken)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call) Return(inserted bool, err error) *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call {
+	_c.Call.Return(inserted, err)
+	return _c
+}
+
+func (_c *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call) RunAndReturn(run func(ctx context.Context, token RevokedToken) (bool, error)) *revocationStoreInterfaceMock_InsertRevokedTokenIfAbsent_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // IsTokenRevoked provides a mock function for the type revocationStoreInterfaceMock
