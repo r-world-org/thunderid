@@ -649,7 +649,7 @@ export default function OAuth2ConfigSection({
               }
               label={t('applications:edit.advanced.labels.allowOfflineAccess', 'Allow offline access')}
             />
-            <Typography variant="caption" color="text.secondary" display="block">
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block'}}>
               {t(
                 'applications:edit.advanced.allowOfflineAccess.hint',
                 'Allows this client to request offline_access. The user must explicitly consent, and separate offline session limits apply.',
