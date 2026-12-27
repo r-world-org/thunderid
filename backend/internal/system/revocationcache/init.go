@@ -66,7 +66,15 @@ func initializeWithSource(cfg Config, source syncSource) (EnforcerInterface, Syn
 	// A last-known-good snapshot is trusted for at most one configured sync interval. If
 	// successive refreshes fail, enforcement fails closed instead of serving an indefinitely stale list.
 	cache.maxAge = interval
-	s := newSyncer(source, cache, interval)
+	// Refresh ahead of the hard freshness deadline. Scheduling the read exactly at the
+	// deadline creates a fail-closed gap on every cycle, even with a healthy source,
+	// because the database read and scheduler take nonzero time. Keep the configured
+	// maximum snapshot age unchanged, leaving half the interval for those delays.
+	refreshInterval := interval / 2
+	if refreshInterval <= 0 {
+		refreshInterval = interval
+	}
+	s := newSyncer(source, cache, refreshInterval)
 	if err := s.refresh(context.Background()); err != nil {
 		s.logger.Error(context.Background(),
 			"Failed to load initial revoked token snapshot; starting with an empty deny list and "+

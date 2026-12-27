@@ -46,6 +46,28 @@ func TestInitializeWithSource_InitialLoadPopulatesCache(t *testing.T) {
 	assert.NotNil(t, syncer, "initializeWithSource returns a syncer whose loop the caller starts")
 }
 
+func TestInitializeWithSource_RefreshAheadOfHardFreshnessDeadline(t *testing.T) {
+	source := &fakeSource{entries: []revokedEntry{futureEntry("revoked")}}
+	const maxAge = 2 * time.Second
+	enforcer, loop := initializeWithSource(Config{Enabled: true, SyncInterval: maxAge}, source)
+	cacheSyncer, ok := loop.(*syncer)
+	require.True(t, ok)
+	assert.Equal(t, maxAge/2, cacheSyncer.interval)
+	assert.Equal(t, maxAge, cacheSyncer.cache.maxAge, "do not extend the freshness deadline")
+
+	ctx := context.Background()
+	identity := security.RevocationIdentity{JTI: "valid"}
+	assert.NoError(t, enforcer.EnsureNotRevoked(ctx, identity))
+	assert.ErrorIs(t, enforcer.EnsureNotRevoked(ctx,
+		security.RevocationIdentity{JTI: "revoked"}), errTokenRevoked)
+
+	// Simulate a source outage beyond the original configured freshness deadline.
+	cacheSyncer.cache.mu.Lock()
+	cacheSyncer.cache.lastSuccessfulRefresh = time.Now().Add(-maxAge)
+	cacheSyncer.cache.mu.Unlock()
+	assert.ErrorIs(t, enforcer.EnsureNotRevoked(ctx, identity), errCacheUnavailable)
+}
+
 func TestInitializeWithSource_InitialLoadFailureFailsClosedUntilRetrySucceeds(t *testing.T) {
 	source := &fakeSource{err: errors.New("source unavailable")}
 
