@@ -1,0 +1,37 @@
+name: PLN-20 v1.0.1 delegation qualification
+
+on:
+  pull_request:
+    branches: ['maintenance/pln20-v1.0.1']
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pln20-v101-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  delegation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-go
+      - name: Verify formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check "${{ github.event.pull_request.base.sha }}" HEAD
+          mapfile -t files < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- '*.go')
+          if [ "${#files[@]}" -gt 0 ]; then
+            test -z "$(gofmt -l "${files[@]}")"
+          fi
+      - name: Test the affected authorization and token packages
+        working-directory: backend
+        run: |
+          go test -mod=readonly ./internal/oauth/delegation ./internal/flow/executor ./internal/oauth/oauth2/authz ./internal/oauth/oauth2/granthandlers ./internal/oauth/oauth2/token ./internal/oauth/oauth2/tokenservice

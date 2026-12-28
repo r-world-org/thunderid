@@ -10,6 +10,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -87,6 +88,37 @@ func (a *authorizationExecutor) Execute(ctx *providers.NodeContext) (*providers.
 	if svcErr != nil {
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrFailedToIdentifyUser
+		return execResp, nil
+	}
+
+	// Opted-in applications use only the exact application role for this authenticated
+	// subject and OAuth request; never union with the user's broader role assignments.
+	clientID := ctx.RuntimeData[common.RuntimeKeyClientID]
+	policy, managed := delegation.Find(ctx.Application.ID, clientID)
+	binding := ctx.RuntimeData[delegation.RuntimeKey]
+	if managed || binding != "" {
+		requested := ctx.RuntimeData[requestedPermissionsKey]
+		scopes := utils.ParseStringArray(requested, " ")
+		var resource *providers.ResourceServer
+		if a.resourceService != nil && ctx.RuntimeData[common.RuntimeKeyResourceServerIdentifier] == policy.ResourceIdentifier {
+			resolved, err := a.resourceService.GetResourceServerByIdentifier(ctx.Context, policy.ResourceIdentifier)
+			if err == nil {
+				resource = resolved
+			}
+		}
+		if !policy.Matches(binding) || ctx.FlowType != providers.FlowTypeAuthentication ||
+			ctx.Application.ID != policy.ApplicationID || clientID != policy.ClientID ||
+			ctx.Application.OUID != policy.OrganizationUnitID ||
+			ctx.RuntimeData[common.RuntimeKeyResourceServerIdentifier] != policy.ResourceIdentifier ||
+			ctx.RuntimeData[common.RuntimeKeyAuthorizationRequestID] == "" ||
+			entityRef == nil || !policy.SubjectAllowed(entityRef.EntityID, entityRef.EntityCategory) ||
+			!policy.Evaluate(ctx.Context, a.authzService, resource, scopes) {
+			execResp.Status = providers.ExecFailure
+			execResp.Error = &ErrAuthorizationFailed
+			return execResp, nil
+		}
+		setAuthorizedPermissions(execResp, scopes)
+		execResp.Status = providers.ExecComplete
 		return execResp, nil
 	}
 

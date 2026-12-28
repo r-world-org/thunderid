@@ -17,6 +17,7 @@ import (
 	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/flowexec"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/authz/requestvalidator"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
@@ -369,6 +370,19 @@ func (as *authorizeService) initiateFlowAndStoreRequest(
 			State:             oauthParams.State,
 		}
 	}
+	if policy, managed := delegation.Find(app.ID, app.ClientID); managed {
+		if !policy.ClientAllowed(app) || !policy.ResourceAllowed(targetRS) ||
+			!policy.ScopesAllowed(oauthParams.PermissionScopes) || oauthParams.CodeChallenge == "" ||
+			oauthParams.CodeChallengeMethod != "S256" || len(oauthParams.StandardScopes) != 0 {
+			return nil, &AuthorizationError{
+				Code:              oauth2const.ErrorAccessDenied,
+				Message:           "Application delegation refused",
+				SendErrorToClient: oauthParams.RedirectURI != "",
+				ClientRedirectURI: oauthParams.RedirectURI, State: oauthParams.State,
+			}
+		}
+		oauthParams.DelegationPolicy = policy.Fingerprint()
+	}
 	resourceServerIdentifier := ""
 	if targetRS != nil {
 		downscoped, dErr := resourceindicators.DownscopeToResourceServer(
@@ -380,6 +394,14 @@ func (as *authorizeService) initiateFlowAndStoreRequest(
 				SendErrorToClient: oauthParams.RedirectURI != "",
 				ClientRedirectURI: oauthParams.RedirectURI,
 				State:             oauthParams.State,
+			}
+		}
+		if oauthParams.DelegationPolicy != "" && !slices.Equal(downscoped, oauthParams.PermissionScopes) {
+			return nil, &AuthorizationError{
+				Code:              oauth2const.ErrorAccessDenied,
+				Message:           "Application delegation refused",
+				SendErrorToClient: oauthParams.RedirectURI != "",
+				ClientRedirectURI: oauthParams.RedirectURI, State: oauthParams.State,
 			}
 		}
 		oauthParams.PermissionScopes = downscoped
@@ -418,6 +440,9 @@ func (as *authorizeService) initiateFlowAndStoreRequest(
 		flowcm.RuntimeKeyRequiredLocales:               oauthParams.ClaimsLocales,
 		flowcm.RuntimeKeyUserAttributesCacheTTLSeconds: fmt.Sprintf("%d", as.resolveUserAttributesCacheTTL(app)),
 		flowcm.RuntimeKeyAuthorizationRequestID:        identifier,
+	}
+	if oauthParams.DelegationPolicy != "" {
+		runtimeData[delegation.RuntimeKey] = oauthParams.DelegationPolicy
 	}
 	if effectiveAcrValues != "" {
 		runtimeData[flowcm.RuntimeKeyRequestedAuthClasses] = effectiveAcrValues
@@ -586,6 +611,29 @@ func (as *authorizeService) handleSuccessCallback(ctx context.Context, authID st
 					State:             authRequestCtx.OAuthParameters.State,
 				}
 				return err
+			}
+		}
+
+		// Delegation is bound to the validated request, not to a client-supplied claim.
+		// Even if the policy is removed, an in-flight delegated request cannot fall back.
+		request := &authRequestCtx.OAuthParameters
+		policy, managed := delegation.Find("", request.ClientID)
+		if managed || request.DelegationPolicy != "" {
+			granted := utils.ParseStringArray(claims.authorizedPermissions, " ")
+			valid := policy.Matches(request.DelegationPolicy) &&
+				policy.SubjectAllowed(claims.userID, providers.EntityCategoryUser.String()) &&
+				len(request.Resources) == 1 &&
+				request.Resources[0] == policy.ResourceIdentifier && policy.ScopesAllowed(granted)
+			for _, permission := range granted {
+				valid = valid && slices.Contains(request.PermissionScopes, permission)
+			}
+			if !valid {
+				authErr = &AuthorizationError{
+					Code:              oauth2const.ErrorAccessDenied,
+					Message:           "Application delegation refused",
+					SendErrorToClient: true, ClientRedirectURI: request.RedirectURI, State: request.State,
+				}
+				return errors.New("application delegation refused")
 			}
 		}
 
@@ -831,6 +879,7 @@ func createAuthorizationCode(
 	}
 
 	return AuthorizationCode{
+		DelegationPolicy:    authRequestCtx.OAuthParameters.DelegationPolicy,
 		CodeID:              codeID,
 		Code:                code,
 		ClientID:            clientID,
