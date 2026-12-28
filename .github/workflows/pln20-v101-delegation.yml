@@ -35,3 +35,50 @@ jobs:
         working-directory: backend
         run: |
           go test -mod=readonly ./internal/oauth/delegation ./internal/flow/executor ./internal/oauth/oauth2/authz ./internal/oauth/oauth2/granthandlers ./internal/oauth/oauth2/token ./internal/oauth/oauth2/tokenservice
+
+  helm-delegation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@5119fcb9089d432beecbf79bb2c7915207344b78
+        with:
+          version: v3.18.6
+      - name: Verify default and opt-in policy rendering
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cat > "$work/fixture.yaml" <<'YAML'
+          configuration:
+            oauth:
+              delegatedApplications:
+                - enabled: true
+                  generation: fixture-v1
+                  application_id: fixture-app
+                  client_id: fixture-client
+                  subject_id: fixture-user
+                  organization_unit_id: fixture-ou
+                  resource_server_id: fixture-rs
+                  resource_identifier: https://example.test/mcp
+                  permissions:
+                    - github-mcp-read
+                    - plane-mcp-read
+                    - grafana-mcp-read
+                    - kubernetes-mcp-read
+          YAML
+          helm template test install/helm --show-only templates/config-map.yaml > "$work/default.yaml"
+          helm template test install/helm --show-only templates/config-map.yaml -f "$work/fixture.yaml" > "$work/opt-in.yaml"
+          ruby -ryaml -e '
+            config = ->(path) { YAML.safe_load(YAML.safe_load_file(path).fetch("data").fetch("deployment.yaml")) }
+            default = config.call(ARGV[0])
+            opt_in = config.call(ARGV[1])
+            expected = YAML.safe_load_file(ARGV[2]).fetch("configuration").fetch("oauth").fetch("delegatedApplications")
+            abort "default must not render delegation" if default.fetch("oauth").key?("delegated_applications")
+            abort "opt-in does not match exact policy" unless opt_in.fetch("oauth").delete("delegated_applications") == expected
+            abort "opt-in changed unrelated rendered config" unless default == opt_in
+            puts "Default unchanged; exact opt-in policy preserved."
+          ' "$work/default.yaml" "$work/opt-in.yaml" "$work/fixture.yaml"

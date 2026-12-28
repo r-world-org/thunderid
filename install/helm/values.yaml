@@ -404,6 +404,9 @@ configuration:
 
   # OAuth configuration
   oauth:
+    # Optional issuer-owned delegated application policies. Empty preserves normal OAuth behavior.
+    # Entries use the server's snake_case policy fields; never store credentials here.
+    delegatedApplications: []
     refreshToken:
       renewOnGrant: true
       revokePreviousOnRenew: true

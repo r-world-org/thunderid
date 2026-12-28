@@ -232,6 +232,10 @@ jwt:
   preferred_key_id: {{ .Values.configuration.jwt.preferredKeyId | quote }}
 
 oauth:
+{{- with .Values.configuration.oauth.delegatedApplications }}
+  delegated_applications:
+{{- toYaml . | nindent 4 }}
+{{- end }}
   refresh_token:
     renew_on_grant: {{ .Values.configuration.oauth.refreshToken.renewOnGrant }}
     revoke_previous_on_renew: {{ .Values.configuration.oauth.refreshToken.revokePreviousOnRenew }}
