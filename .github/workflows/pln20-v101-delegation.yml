@@ -34,7 +34,7 @@ jobs:
       - name: Test the affected authorization and token packages
         working-directory: backend
         run: |
-          go test -mod=readonly ./internal/oauth/delegation ./internal/flow/executor ./internal/oauth/oauth2/authz ./internal/oauth/oauth2/granthandlers ./internal/oauth/oauth2/token ./internal/oauth/oauth2/tokenservice
+          go test -mod=readonly ./internal/actorprovider ./internal/oauth/delegation ./internal/flow/executor ./internal/oauth/oauth2/authz ./internal/oauth/oauth2/granthandlers ./internal/oauth/oauth2/token ./internal/oauth/oauth2/tokenservice
 
   helm-delegation:
     runs-on: ubuntu-latest

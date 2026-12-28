@@ -52,7 +52,7 @@ func (s *UtilsTestSuite) TestBuildApplication_Success() {
 		},
 	}
 	attrs, _ := json.Marshal(map[string]interface{}{"name": "My App", "clientId": "public-client"})
-	entity := &providers.Entity{ID: "app-1", SystemAttributes: attrs}
+	entity := &providers.Entity{ID: "app-1", OUID: "ou-fixture", SystemAttributes: attrs}
 
 	s.mockInbound.On("GetInboundClientByEntityID", mock.Anything, "app-1").Return(client, nil)
 	s.mockEntity.On("GetEntity", "app-1").Return(entity, (*entityprovider.EntityProviderError)(nil))
@@ -62,6 +62,7 @@ func (s *UtilsTestSuite) TestBuildApplication_Success() {
 	s.Nil(svcErr)
 	s.Equal("app-1", app.ID)
 	s.Equal("My App", app.Name)
+	s.Equal("ou-fixture", app.OUID)
 	s.Equal("value", app.Metadata["key"])
 	s.Require().Len(app.InboundAuthConfig, 1)
 	s.Equal("public-client", app.InboundAuthConfig[0].OAuthConfig.ClientID)
@@ -103,6 +104,7 @@ func (s *UtilsTestSuite) TestBuildApplication_EntityNotFound() {
 	s.Nil(svcErr)
 	s.Equal("app-1", app.ID)
 	s.Equal([]string{"customer"}, app.AllowedUserTypes)
+	s.Empty(app.OUID) // Missing actor must not inherit or synthesize an OU.
 }
 
 func (s *UtilsTestSuite) TestBuildApplicationMetadata_NilEntityAndProps() {
