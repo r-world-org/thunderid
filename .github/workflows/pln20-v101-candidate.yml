@@ -1,0 +1,61 @@
+name: PLN-20 v1.0.1 ARM64 candidate image
+
+on:
+  push:
+    branches: ['build/pln20-v101-candidate-77f4d846']
+    paths: ['.github/workflows/pln20-v101-candidate.yml']
+
+concurrency:
+  group: pln20-v101-candidate-77f4d8466e6b
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_SHA: 77f4d8466e6b9cceac0851b6c93b922f134893b6
+      IMAGE: ghcr.io/r-world-org/thunderid
+      CANDIDATE_TAG: 1.0.1-pln20-77f4d8466e6b
+    steps:
+      - name: Checkout exact merged maintenance source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: 77f4d8466e6b9cceac0851b6c93b922f134893b6
+          persist-credentials: false
+      - name: Verify source and architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(tr -d '[:space:]' < version.txt)" = v1.0.1
+          test "$(uname -m)" = aarch64
+          git diff --exit-code
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish only unique candidate tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if docker buildx imagetools inspect "$IMAGE:$CANDIDATE_TAG" >/dev/null 2>&1; then
+            echo "::error::Candidate tag already exists; inspect its provenance rather than overwrite it."
+            exit 1
+          fi
+          docker buildx build --platform linux/arm64 --file Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/r-world-org/thunderid" \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            --tag "$IMAGE:$CANDIDATE_TAG" --metadata-file "$RUNNER_TEMP/pln20-image.json" --push .
+          digest="$(jq -er '.["containerimage.digest"]' "$RUNNER_TEMP/pln20-image.json")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect "$IMAGE@$digest"
+          printf 'Source: %s\nCandidate: %s@%s\nPlatform: linux/arm64\n' "$SOURCE_SHA" "$IMAGE" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
