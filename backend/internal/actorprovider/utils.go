@@ -49,6 +49,11 @@ func assembleApplication(
 		},
 	}
 
+	// Preserve the actor's authoritative OU for request-bound authorization checks.
+	if entity != nil {
+		app.OUID = entity.OUID
+	}
+
 	entityAttrs := readEntitySystemAttributes(entity)
 	if name, ok := entityAttrs["name"].(string); ok {
 		app.Name = name
