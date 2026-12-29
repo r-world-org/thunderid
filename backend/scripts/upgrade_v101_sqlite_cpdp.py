@@ -384,6 +384,9 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
             if row_count(new["runtime_persistent"], "SESSION_PARTICIPANT") != row_count(old["runtime_persistent"], "SSO_SESSION_PARTICIPANT"):
                 fail("SSO session participant migration row count mismatch")
 
+            for path in new_paths.values():
+                os.chmod(path, 0o600)
+
             report = {
                 "migration": "v1.0.1-single-plane-sqlite-to-v2-data-plane",
                 "status": "PASS",
