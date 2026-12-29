@@ -97,16 +97,11 @@ func (ts *tokenService) ProcessTokenRequest(
 		}
 	}
 
-	if oauthApp != nil {
-		if policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID); managed {
-			if !policy.ClientAllowed(oauthApp) ||
-				(grantType != providers.GrantTypeAuthorizationCode && grantType != providers.GrantTypeRefreshToken) {
-				publishTokenIssuanceFailedEvent(ts.observabilitySvc, ctx, clientID,
-					grantTypeStr, scopeStr, 401, "Application delegation refused", startTime)
-				return nil, &model.ErrorResponse{
-					Error: constants.ErrorUnauthorizedClient, ErrorDescription: "Application delegation refused",
-				}
-			}
+	if !delegationAllowsTokenGrant(oauthApp, grantType) {
+		publishTokenIssuanceFailedEvent(ts.observabilitySvc, ctx, clientID,
+			grantTypeStr, scopeStr, 401, "Application delegation refused", startTime)
+		return nil, &model.ErrorResponse{
+			Error: constants.ErrorUnauthorizedClient, ErrorDescription: "Application delegation refused",
 		}
 	}
 
@@ -385,4 +380,13 @@ func publishTokenIssuanceFailedEvent(
 		WithData(event.DataKey.DurationMs, fmt.Sprintf("%d", duration))
 
 	svc.PublishEvent(ctx, evt)
+}
+
+func delegationAllowsTokenGrant(oauthApp *providers.OAuthClient, grantType providers.GrantType) bool {
+	if oauthApp == nil {
+		return true
+	}
+	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
+	return !managed || (policy.ClientAllowed(oauthApp) &&
+		(grantType == providers.GrantTypeAuthorizationCode || grantType == providers.GrantTypeRefreshToken))
 }

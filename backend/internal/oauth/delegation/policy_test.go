@@ -24,9 +24,13 @@ func fixture() (Policy, *providers.OAuthClient, *providers.ResourceServer) {
 		ID: p.ApplicationID, ClientID: p.ClientID, OUID: p.OrganizationUnitID,
 		EntityCategory: providers.EntityCategoryApp, PKCERequired: true,
 		TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodNone,
-		GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode, providers.GrantTypeRefreshToken},
+		GrantTypes: []providers.GrantType{
+			providers.GrantTypeAuthorizationCode, providers.GrantTypeRefreshToken,
+		},
 	}
-	rs := &providers.ResourceServer{ID: p.ResourceServerID, Identifier: p.ResourceIdentifier, OUID: p.OrganizationUnitID}
+	rs := &providers.ResourceServer{
+		ID: p.ResourceServerID, Identifier: p.ResourceIdentifier, OUID: p.OrganizationUnitID,
+	}
 	return p, app, rs
 }
 
@@ -67,7 +71,8 @@ func TestGrantBindingAndRole(t *testing.T) {
 	role := roleProvider{t: t, p: p, held: p.Permissions}
 	authorize := func(policy Policy, client *providers.OAuthClient, resource *providers.ResourceServer,
 		subject, category, marker string, scopes []string, provider providers.AuthorizationProvider) bool {
-		return policy.AuthorizeGrant(context.Background(), provider, client, resource, subject, category, marker, scopes)
+		return policy.AuthorizeGrant(
+			context.Background(), provider, client, resource, subject, category, marker, scopes)
 	}
 	userCategory := providers.EntityCategoryUser.String()
 	if !authorize(p, app, rs, p.SubjectID, userCategory, binding, p.Permissions, role) {

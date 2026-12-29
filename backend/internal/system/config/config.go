@@ -588,7 +588,8 @@ type DelegatedApplicationPolicy struct {
 // OAuthConfig is the yaml/json-loaded OAuth section for the server. It mirrors every field
 // of engineconfig.OAuthConfig except the configs which are settable only through thunderidengine.
 type OAuthConfig struct {
-	DelegatedApplications    []DelegatedApplicationPolicy            `yaml:"delegated_applications" json:"delegated_applications"`
+	DelegatedApplications []DelegatedApplicationPolicy `yaml:"delegated_applications" json:"delegated_applications"`
+
 	RefreshToken             engineconfig.RefreshTokenConfig         `yaml:"refresh_token" json:"refresh_token"`
 	AuthorizationCode        engineconfig.AuthorizationCodeConfig    `yaml:"authorization_code" json:"authorization_code"`       //nolint:lll
 	AuthorizationRequest     engineconfig.AuthorizationRequestConfig `yaml:"authorization_request" json:"authorization_request"` //nolint:lll

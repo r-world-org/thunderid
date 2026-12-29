@@ -100,7 +100,8 @@ func (a *authorizationExecutor) Execute(ctx *providers.NodeContext) (*providers.
 		requested := ctx.RuntimeData[requestedPermissionsKey]
 		scopes := utils.ParseStringArray(requested, " ")
 		var resource *providers.ResourceServer
-		if a.resourceService != nil && ctx.RuntimeData[common.RuntimeKeyResourceServerIdentifier] == policy.ResourceIdentifier {
+		if a.resourceService != nil &&
+			ctx.RuntimeData[common.RuntimeKeyResourceServerIdentifier] == policy.ResourceIdentifier {
 			resolved, err := a.resourceService.GetResourceServerByIdentifier(ctx.Context, policy.ResourceIdentifier)
 			if err == nil {
 				resource = resolved

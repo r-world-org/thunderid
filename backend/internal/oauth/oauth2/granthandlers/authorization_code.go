@@ -107,7 +107,7 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 	// A previously managed grant never falls through after a policy is removed or disabled.
 	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
 	if (managed || authCode.DelegationPolicy != "") && !policy.Matches(authCode.DelegationPolicy) {
-		return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+		return nil, delegationRefused()
 	}
 
 	// Parse authorized scopes
@@ -170,7 +170,7 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 			len(oidcScopes) != 0 || !slices.Equal(accessTokenScopes, nonOidcScopes) ||
 			!policy.AuthorizeGrant(ctx, h.delegatedAuthz, oauthApp, targetRS, authCode.AuthorizedUserID,
 				providers.EntityCategoryUser.String(), authCode.DelegationPolicy, accessTokenScopes) {
-			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+			return nil, delegationRefused()
 		}
 	}
 
