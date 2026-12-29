@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(tr -d '[:space:]' < version.txt)" = v1.0.1
+          test "$(tr -d '[:space:]' < version.txt)" = v2.0.0-m3
           test "$(uname -m)" = aarch64
           grep -q 'user.RegisterMCPTools' backend/cmd/cpserver/servicemanager.go
           grep -q 'group.RegisterMCPTools' backend/cmd/cpserver/servicemanager.go
