@@ -1953,10 +1953,12 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_ExistingInertAgentPrivateKey
 	for _, scenario := range []struct {
 		name       string
 		createErr  error
+		entityErr  error
 		wantUpdate bool
 	}{
-		{"success", nil, true},
-		{"invalid certificate", inboundclient.ErrOAuthCertificateRequiresClientID, false},
+		{"success", nil, nil, true},
+		{"invalid certificate", inboundclient.ErrOAuthCertificateRequiresClientID, nil, false},
+		{"entity failure", nil, errors.New("entity update failed"), false},
 	} {
 		suite.Run(scenario.name, func() {
 			svc, mockEntity, mockInbound, _, _ := suite.setupService()
@@ -1969,6 +1971,13 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_ExistingInertAgentPrivateKey
 					return p != nil && p.Certificate != nil && p.TokenEndpointAuthMethod == "private_key_jwt"
 				}), false, clientID).Return(scenario.createErr).Once()
 
+			if scenario.entityErr != nil {
+				clearMockCalls(mockEntity, "UpdateEntity")
+				mockEntity.On("UpdateEntity", mock.Anything, testAgentID, mock.Anything).
+					Return((*providers.Entity)(nil), scenario.entityErr).Once()
+				mockInbound.On("DeleteInboundClientWithOAuthClientID", mock.Anything, testAgentID, clientID).
+					Return(nil).Once()
+			}
 			resp, svcErr := svc.UpdateAgent(context.Background(), testAgentID, &model.UpdateAgentRequest{
 				Name: testAgentName,
 				Type: testAgentType,
@@ -1993,7 +2002,13 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_ExistingInertAgentPrivateKey
 			} else {
 				suite.Require().NotNil(svcErr)
 				assert.Nil(suite.T(), resp)
-				mockEntity.AssertNotCalled(suite.T(), "UpdateEntity", mock.Anything, mock.Anything, mock.Anything)
+				if scenario.entityErr == nil {
+					mockEntity.AssertNotCalled(suite.T(), "UpdateEntity", mock.Anything,
+						mock.Anything, mock.Anything)
+				} else {
+					mockInbound.AssertCalled(suite.T(), "DeleteInboundClientWithOAuthClientID",
+						mock.Anything, testAgentID, clientID)
+				}
 			}
 			mockEntity.AssertNotCalled(suite.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
 			mockInbound.AssertNotCalled(suite.T(), "CreateInboundClient", mock.Anything, mock.Anything,
