@@ -1949,6 +1949,59 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_ExplicitOUIDChanged() {
 	assert.Equal(suite.T(), newOUID, resp.OUID)
 }
 
+func (suite *AgentServiceTestSuite) TestUpdateAgent_ExistingInertAgentPrivateKeyJWT() {
+	for _, scenario := range []struct {
+		name       string
+		createErr  error
+		wantUpdate bool
+	}{
+		{"success", nil, true},
+		{"invalid certificate", inboundclient.ErrOAuthCertificateRequiresClientID, false},
+	} {
+		suite.Run(scenario.name, func() {
+			svc, mockEntity, mockInbound, _, _ := suite.setupService()
+			const clientID = "existing-agent-executor"
+			clearMockCalls(mockEntity, "GetEntity")
+			mockEntity.On("GetEntity", mock.Anything, testAgentID).
+				Return(buildAgentEntityFixture(testAgentName, "", "", ""), nil)
+			mockInbound.On("CreateInboundClientWithOAuthClientID",
+				mock.Anything, mock.Anything, mock.MatchedBy(func(p *providers.OAuthProfile) bool {
+					return p != nil && p.Certificate != nil && p.TokenEndpointAuthMethod == "private_key_jwt"
+				}), false, clientID).Return(scenario.createErr).Once()
+
+			resp, svcErr := svc.UpdateAgent(context.Background(), testAgentID, &model.UpdateAgentRequest{
+				Name: testAgentName,
+				Type: testAgentType,
+				InboundAuthConfig: []providers.InboundAuthConfigWithSecret{{
+					Type: providers.OAuthInboundAuthType,
+					OAuthConfig: &providers.OAuthConfigWithSecret{
+						ClientID:                clientID,
+						GrantTypes:              []providers.GrantType{providers.GrantTypeClientCredentials},
+						TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodPrivateKeyJWT,
+						Certificate: &inboundmodel.Certificate{
+							Type: cert.CertificateTypeJWKS, Value: `{"keys":[]}`,
+						},
+					},
+				}},
+			})
+			if scenario.wantUpdate {
+				suite.Require().Nil(svcErr)
+				suite.Require().NotNil(resp)
+				suite.Require().Len(resp.InboundAuthConfig, 1)
+				assert.Equal(suite.T(), clientID, resp.InboundAuthConfig[0].OAuthConfig.ClientID)
+				mockEntity.AssertCalled(suite.T(), "UpdateEntity", mock.Anything, testAgentID, mock.Anything)
+			} else {
+				suite.Require().NotNil(svcErr)
+				assert.Nil(suite.T(), resp)
+				mockEntity.AssertNotCalled(suite.T(), "UpdateEntity", mock.Anything, mock.Anything, mock.Anything)
+			}
+			mockEntity.AssertNotCalled(suite.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+			mockInbound.AssertNotCalled(suite.T(), "CreateInboundClient", mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything)
+		})
+	}
+}
+
 func (suite *AgentServiceTestSuite) TestUpdateAgent_WantsInbound_NoExisting_CreatesInbound() {
 	svc, mockEntity, mockInbound, _, _ := suite.setupService()
 
