@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE_SHA: 90c76e44f5f07bcf8a13579527d50c24e4e6837f
+  SOURCE_SHA: d8990fdf43e527f3199b20fb475390c2ea564911
   GOFLAGS: -mod=readonly
 jobs:
   native-regression:
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 90c76e44f5f07bcf8a13579527d50c24e4e6837f
+          ref: d8990fdf43e527f3199b20fb475390c2ea564911
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: ./.github/actions/setup-go
@@ -33,12 +33,14 @@ jobs:
         working-directory: backend
         run: go test -count=1 -v ./internal/agent ./internal/inboundclient
   dependency-compatibility:
+    env:
+      SOURCE_SHA: 9776d10f9fed725c1443890717b41b65f8e06992
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 90c76e44f5f07bcf8a13579527d50c24e4e6837f
+          ref: 9776d10f9fed725c1443890717b41b65f8e06992
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: ./.github/actions/setup-pnpm
@@ -53,7 +55,7 @@ jobs:
           p = Path("pnpm-workspace.yaml")
           s = p.read_text()
           assert s.count("\noverrides:\n") == 1
-          s = s.replace("\noverrides:\n", "\noverrides:\n  'parse5@>=7.0.0 <8.1.1': 8.1.1\n  'domutils@>=1.3.0 <=4.0.2': 4.0.3\n  'es-toolkit@>=1.26.0 <1.53.1': 1.53.1\n")
+          s = s.replace("\noverrides:\n", "\noverrides:\n  'domutils@>=1.3.0 <=4.0.2': 4.1.2\n")
           p.write_text(s)
           PY
           pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
