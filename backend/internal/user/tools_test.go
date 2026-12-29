@@ -121,6 +121,12 @@ func (s *UserToolsTestSuite) TestRegisterMCPTools() {
 	s.True(tools["list_users"].Annotations.ReadOnlyHint)
 	s.True(tools["get_user"].Annotations.ReadOnlyHint)
 	s.True(tools["get_current_identity"].Annotations.ReadOnlyHint)
+	identitySchema, err := json.Marshal(tools["get_current_identity"].InputSchema)
+	s.Require().NoError(err)
+	var identityInput map[string]any
+	s.Require().NoError(json.Unmarshal(identitySchema, &identityInput))
+	properties, _ := identityInput["properties"].(map[string]any)
+	s.NotContains(properties, "userId", "the caller cannot select another user")
 	s.True(*tools["update_user"].Annotations.DestructiveHint)
 	s.False(*tools["create_user"].Annotations.DestructiveHint)
 }
