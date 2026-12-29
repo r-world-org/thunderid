@@ -242,30 +242,34 @@ def migrate_sessions(
             f"{missing_tfid} SSO_SESSION_PARTICIPANT rows have no TFID; "
             "the v2 NOT NULL participant contract needs an explicit resolution."
         )
-    target.execute(
+    target.executemany(
         """
         INSERT INTO SESSION (
             SESSION_ID, DEPLOYMENT_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION,
             FLOW_EXECUTION_ID, ORIGIN_SESSION_ID, HANDLE_ID, AUTHENTICATED_AT,
             CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT,
             PROPERTIES, STATE, VERSION, UPDATED_AT
-        )
-        SELECT SESSION_ID, DEPLOYMENT_ID, 'SSO', SUBJECT_ID, FLOW_ID, FLOW_VERSION,
-            FLOW_EXECUTION_ID, NULL, HANDLE_ID, AUTHENTICATED_AT, CREATED_AT,
-            LAST_ACTIVE_AT, COALESCE(IDLE_EXPIRES_AT, '0001-01-01 00:00:00'),
-            COALESCE(ABSOLUTE_EXPIRES_AT, '0001-01-01 00:00:00'),
-            NULL, STATE, VERSION, UPDATED_AT
-        FROM source.SSO_SESSION
-        """
+        ) VALUES (?, ?, 'SSO', ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)
+        """,
+        (
+            (
+                row["SESSION_ID"], row["DEPLOYMENT_ID"], row["SUBJECT_ID"], row["FLOW_ID"],
+                row["FLOW_VERSION"], row["FLOW_EXECUTION_ID"], row["HANDLE_ID"],
+                row["AUTHENTICATED_AT"], row["CREATED_AT"], row["LAST_ACTIVE_AT"],
+                row["IDLE_EXPIRES_AT"] or "0001-01-01 00:00:00",
+                row["ABSOLUTE_EXPIRES_AT"] or "0001-01-01 00:00:00",
+                row["STATE"], row["VERSION"], row["UPDATED_AT"],
+            )
+            for row in source.execute('SELECT * FROM "SSO_SESSION"')
+        ),
     )
-    target.execute(
+    target.executemany(
         """
         INSERT INTO SESSION_PARTICIPANT (
             SESSION_ID, DEPLOYMENT_ID, APP_ID, OU_ID, TFID, FIRST_JOINED_AT, LAST_ACTIVE_AT
-        )
-        SELECT SESSION_ID, DEPLOYMENT_ID, APP_ID, '', TFID, FIRST_JOINED_AT, LAST_ACTIVE_AT
-        FROM source.SSO_SESSION_PARTICIPANT
-        """
+        ) VALUES (?, ?, ?, '', ?, ?, ?)
+        """,
+        source.execute('SELECT SESSION_ID, DEPLOYMENT_ID, APP_ID, TFID, FIRST_JOINED_AT, LAST_ACTIVE_AT FROM "SSO_SESSION_PARTICIPANT"'),
     )
     return (
         row_count(source, "SSO_SESSION"),
