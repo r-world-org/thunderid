@@ -197,17 +197,19 @@ func (s *UserToolsTestSuite) TestGetCurrentIdentity() {
 		ctx := security.WithRecordedCaller(context.Background(), toolUserID, "ou-1", []string{"system"})
 		s.users.On("GetUser", mock.Anything, toolUserID, true).
 			Return(alice(), (*tidcommon.ServiceError)(nil)).Once()
-		result, err := s.session.CallTool(ctx, &mcp.CallToolParams{Name: "get_current_identity", Arguments: map[string]any{}})
+		tools := &userTools{userService: s.users, entityTypeService: s.entityTypes}
+		result, out, err := tools.getCurrentIdentity(ctx, nil, struct{}{})
 		s.Require().NoError(err)
-		var out userMCPDetails
-		s.structured(result, &out)
+		s.Nil(result)
 		s.Equal(toolUserID, out.ID)
 		s.Equal("Alice", out.Name)
 		s.NotContains(out.Attributes, "password")
 	})
 
 	s.Run("refuses when no authenticated subject is present", func() {
-		s.Contains(s.errorText(s.call("get_current_identity", map[string]any{})), "no authenticated user identity")
+		tools := &userTools{userService: s.users, entityTypeService: s.entityTypes}
+		_, _, err := tools.getCurrentIdentity(context.Background(), nil, struct{}{})
+		s.ErrorContains(err, "no authenticated user identity")
 	})
 }
 
