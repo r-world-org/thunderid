@@ -18,7 +18,7 @@ A v1.0.1 deployment's existing Config, Entity, Runtime Persistent and Runtime Tr
 - opens each source database read-only and takes a consistent SQLite online-backup snapshot;
 - writes four new v2 DP databases to a new output directory;
 - never updates the source database files;
-- requires exactly one source OU unless `--default-ou-id` is supplied;
+- requires exactly one source OU; multi-OU sources fail closed until a per-resource OU mapping is supplied;
 - derives Entity Type handles from names and fails on collisions;
 - assigns legacy flows and IDPs to the selected default OU;
 - derives each Role Assignment's Assignment OU from the actual assignee Entity or Group;
