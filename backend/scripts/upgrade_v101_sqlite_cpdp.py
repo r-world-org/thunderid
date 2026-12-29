@@ -99,15 +99,14 @@ def default_ou_id(entity_db: sqlite3.Connection, requested: str | None) -> str:
         'SELECT OU_ID FROM "ORGANIZATION_UNIT" ORDER BY OU_ID'
     ).fetchall()
     ids = [row[0] for row in rows]
-    if requested:
-        if requested not in ids:
-            fail(f"Requested default OU {requested!r} is not present in source Entity DB")
-        return requested
     if len(ids) != 1:
         fail(
-            "Source has multiple/no OUs; pass --default-ou-id and provide an explicit "
-            "OU mapping before migrating flows and IDPs."
+            "Automatic migration requires exactly one source OU. Multiple OUs need an "
+            "explicit per-Flow/per-IDP OU mapping; --default-ou-id cannot safely collapse "
+            "multiple OUs into one."
         )
+    if requested and requested != ids[0]:
+        fail(f"Requested default OU {requested!r} does not match the single source OU {ids[0]!r}")
     return ids[0]
 
 
@@ -302,7 +301,8 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
     output = Path(args.output_dir).resolve()
     if output.exists() and any(output.iterdir()):
         fail(f"Output directory must be new or empty: {output}")
-    output.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(output, 0o700)
     schema_dir = Path(args.schema_dir).resolve()
     source_paths = {
         "configdb": Path(args.configdb).resolve(),
