@@ -17,10 +17,10 @@ CP_PORT=8095
 # QUICKSTART_GATEWAY_KEY and its SHA-256 hex digest QUICKSTART_GATEWAY_KEY_HASH, and exports the
 # key for the bootstrap template.
 new_gateway_key() {
-    QUICKSTART_GATEWAY_KEY="\${QUICKSTART_GATEWAY_KEY:-$(openssl rand -hex 32)}"
+    QUICKSTART_GATEWAY_KEY="${QUICKSTART_GATEWAY_KEY:-$(openssl rand -hex 32)}"
     local calculated_hash
     calculated_hash="$(printf '%s' "$QUICKSTART_GATEWAY_KEY" | openssl dgst -sha256 | awk '{print $NF}')"
-    if [[ -n "\${QUICKSTART_GATEWAY_KEY_HASH:-}" && "$QUICKSTART_GATEWAY_KEY_HASH" != "$calculated_hash" ]]; then
+    if [[ -n "${QUICKSTART_GATEWAY_KEY_HASH:-}" && "$QUICKSTART_GATEWAY_KEY_HASH" != "$calculated_hash" ]]; then
         echo "❌ QUICKSTART_GATEWAY_KEY_HASH does not match QUICKSTART_GATEWAY_KEY." >&2
         return 1
     fi
@@ -37,7 +37,7 @@ trust_gateway_key() {
     if [[ "$configured_hash" == "$QUICKSTART_GATEWAY_KEY_HASH" ]]; then
         return 0
     fi
-    if [[ "\${QUICKSTART_CONFIG_READONLY:-false}" == "true" ]]; then
+    if [[ "${QUICKSTART_CONFIG_READONLY:-false}" == "true" ]]; then
         echo "❌ Read-only DP deployment.yaml must already contain the matching management_api_key_hash." >&2
         return 1
     fi
