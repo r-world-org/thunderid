@@ -926,7 +926,7 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.resolve.outputs.sha }}
-          token: ${{ secrets.THUNDER_AUTOMATION_BOT }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 🔒 Assert the Release Commit
         run: |
