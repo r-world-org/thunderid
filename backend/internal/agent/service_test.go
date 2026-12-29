@@ -2010,7 +2010,8 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_ExistingInertAgentPrivateKey
 						mock.Anything, testAgentID, clientID)
 				}
 			}
-			mockEntity.AssertNotCalled(suite.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+			mockEntity.AssertNotCalled(suite.T(), "UpdateSystemCredentials", mock.Anything,
+				mock.Anything, mock.Anything)
 			mockInbound.AssertNotCalled(suite.T(), "CreateInboundClient", mock.Anything, mock.Anything,
 				mock.Anything, mock.Anything)
 		})
