@@ -274,6 +274,39 @@ func (suite *InboundClientServiceTestSuite) TestCreateInboundClient_CertificateR
 	assert.ErrorIs(suite.T(), err, ErrOAuthCertificateRequiresClientID)
 }
 
+func (suite *InboundClientServiceTestSuite) TestCreateInboundClientWithOAuthClientID_UsesResolvedID() {
+	store := newInboundClientStoreInterfaceMock(suite.T())
+	store.EXPECT().IsDeclarative(mock.Anything, "p1").Return(false)
+	store.EXPECT().CreateInboundClient(mock.Anything, mock.Anything).Return(nil)
+	store.EXPECT().CreateOAuthProfile(mock.Anything, "p1", mock.Anything).Return(nil)
+	mockCert := certmock.NewCertificateServiceInterfaceMock(suite.T())
+	mockCert.EXPECT().CreateCertificate(mock.Anything, mock.MatchedBy(func(c *cert.Certificate) bool {
+		return c.RefID == "new-client-id" && c.RefType == cert.CertificateReferenceTypeOAuthApp
+	})).Return(&cert.Certificate{}, nil)
+
+	svc := newInboundClientService(store, transaction.NewNoOpTransactioner(),
+		mockCert, nil, nil, nil, nil, nil, nil, nil)
+	p := &providers.OAuthProfile{
+		GrantTypes:              []string{"client_credentials"},
+		TokenEndpointAuthMethod: "private_key_jwt",
+		Certificate:             &inboundmodel.Certificate{Type: cert.CertificateTypeJWKS, Value: `{"keys":[]}`},
+	}
+	err := svc.CreateInboundClientWithOAuthClientID(context.Background(), ptrInboundClient(), p, false,
+		"new-client-id")
+	assert.NoError(suite.T(), err)
+}
+
+func (suite *InboundClientServiceTestSuite) TestCreateInboundClientWithOAuthClientID_RejectsEmptyID() {
+	store := newInboundClientStoreInterfaceMock(suite.T())
+	svc := newServiceForTest(store)
+	p := &providers.OAuthProfile{
+		TokenEndpointAuthMethod: "private_key_jwt",
+		Certificate:             &inboundmodel.Certificate{Type: cert.CertificateTypeJWKS, Value: `{"keys":[]}`},
+	}
+	err := svc.CreateInboundClientWithOAuthClientID(context.Background(), ptrInboundClient(), p, false, "")
+	assert.ErrorIs(suite.T(), err, ErrOAuthCertificateRequiresClientID)
+}
+
 func (suite *InboundClientServiceTestSuite) TestCreateInboundClient_RefusesDeclarative() {
 	store := newInboundClientStoreInterfaceMock(suite.T())
 	store.EXPECT().IsDeclarative(mock.Anything, "p1").Return(true)
