@@ -17,6 +17,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/attributecache"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
@@ -187,7 +188,32 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 
 	oidcScopes, nonOidcScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(
 		strings.Join(newTokenScopes, " "), oauthApp.ScopeClaims)
-	if audience == tokenRequest.ClientID {
+	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
+	bindingValue, marked := refreshTokenClaims.Claims[delegation.Claim]
+	policyBinding, _ := bindingValue.(string)
+	if managed || marked {
+		if !policy.Matches(policyBinding) || !policy.ClientAllowed(oauthApp) ||
+			refreshTokenClaims.GrantType != string(providers.GrantTypeAuthorizationCode) ||
+			refreshTokenClaims.ClientID != oauthApp.ClientID || tokenRequest.ClientID != oauthApp.ClientID ||
+			subjectEntity == nil || refreshTokenClaims.Sub != subjectEntity.ID ||
+			len(oidcScopes) != 0 || audience != policy.ResourceIdentifier {
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+		}
+		targetRS, rsErr := h.resourceService.GetResourceServerByIdentifier(ctx, audience)
+		if rsErr != nil || !policy.ResourceAllowed(targetRS) {
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+		}
+		downscoped, scopeErr := resourceindicators.DownscopeToResourceServer(ctx, h.resourceService, targetRS.ID, nonOidcScopes)
+		if scopeErr != nil {
+			return nil, scopeErr
+		}
+		if !slices.Equal(downscoped, nonOidcScopes) ||
+			!policy.AuthorizeGrant(ctx, h.authzService, oauthApp, targetRS, subjectEntity.ID,
+				subjectEntity.Category.String(), policyBinding, downscoped) {
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Application delegation refused"}
+		}
+		newTokenScopes = downscoped
+	} else if audience == tokenRequest.ClientID {
 		// The original token was not bound to a resource server (OIDC-only): its audience is the
 		// client_id, which is not a resource server, so there are no permissions to downscope against.
 		newTokenScopes = oidcScopes
@@ -279,7 +305,8 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 
 	// Prepare the token response
 	tokenResponse := &model.TokenResponseDTO{
-		AccessToken: *accessToken,
+		DelegationPolicy: policyBinding,
+		AccessToken:      *accessToken,
 	}
 
 	// Generate ID token if 'openid' scope is present
@@ -389,8 +416,13 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 	tokenFamilyID string,
 	expiresAt int64,
 ) *model.ErrorResponse {
+	var policyBinding string
+	if tokenResponse != nil {
+		policyBinding = tokenResponse.DelegationPolicy
+	}
 	tokenCtx := &tokenservice.RefreshTokenBuildContext{
 		ExpiresAt:            expiresAt,
+		DelegationPolicy:     policyBinding,
 		ClientID:             oauthApp.ClientID,
 		Scopes:               scopes,
 		GrantType:            grantType,
