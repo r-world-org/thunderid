@@ -25,7 +25,7 @@ jobs:
       CANDIDATE_TAG: 1.0.1-pln39-e29d9f142311
     steps:
       - name: Checkout exact source with registered Users Groups Roles MCP tools
-        uses: actions/checkout@34e114876b0b11c390a56381fe6ac0403b4cbd6f
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: e29d9f142311f4a007e219e4a96921e0c7db6704
           persist-credentials: false
