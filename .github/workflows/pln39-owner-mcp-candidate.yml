@@ -60,14 +60,19 @@ jobs:
         run: |
           set -euo pipefail
           if docker buildx imagetools inspect "$IMAGE:$CANDIDATE_TAG" >/dev/null 2>&1; then
-            echo "::error::Candidate tag already exists; do not overwrite it."
-            exit 1
+            echo "Candidate tag already exists; verifying the immutable image instead of rebuilding."
+          else
+            docker buildx build --platform linux/arm64 --file Dockerfile \
+              --label "org.opencontainers.image.source=https://github.com/r-world-org/thunderid" \
+              --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+              --tag "$IMAGE:$CANDIDATE_TAG" --push .
           fi
-          docker buildx build --platform linux/arm64 --file Dockerfile \
-            --label "org.opencontainers.image.source=https://github.com/r-world-org/thunderid" \
-            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
-            --tag "$IMAGE:$CANDIDATE_TAG" --metadata-file "$RUNNER_TEMP/pln39-image.json" --push .
-          digest="$(jq -er '.["containerimage.digest"]' "$RUNNER_TEMP/pln39-image.json")"
+          inspect="$(docker buildx imagetools inspect "$IMAGE:$CANDIDATE_TAG")"
+          digest="$(printf "%s\n" "$inspect" | awk '/^Digest:/ {print $2; exit}')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          docker buildx imagetools inspect "$IMAGE@$digest"
-          printf 'Source: %s\\nCandidate: %s@%s\\nPlatform: linux/arm64\\n' "$SOURCE_SHA" "$IMAGE" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker pull --platform linux/arm64 "$IMAGE:$CANDIDATE_TAG"
+          actual_source="$(docker image inspect "$IMAGE:$CANDIDATE_TAG" --format '{{ index .Config.Labels "org.opencontainers.image.source" }}')"
+          actual_revision="$(docker image inspect "$IMAGE:$CANDIDATE_TAG" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          test "$actual_source" = "https://github.com/r-world-org/thunderid"
+          test "$actual_revision" = "$SOURCE_SHA"
+          printf 'Source: %s\nCandidate: %s@%s\nPlatform: linux/arm64\n' "$SOURCE_SHA" "$IMAGE" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
