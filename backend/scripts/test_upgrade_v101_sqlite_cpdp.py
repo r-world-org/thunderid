@@ -131,9 +131,9 @@ class V101SQLiteMigrationTest(unittest.TestCase):
         self.assertEqual(report["status"], "PASS")
         self.assertEqual(source_hashes, {name: MIGRATOR.sha256(path) for name, path in self.sources.items()})
 
-        entity = sqlite3.connect(output / "entitydb.db")
+        entity = sqlite3.connect(output / "dp" / "entitydb.db")
         self.assertEqual(entity.execute('SELECT PROJECT_ID FROM ENTITY WHERE ID="user-1"').fetchone()[0], None)
-        runtime = sqlite3.connect(output / "runtime_persistent.db")
+        runtime = sqlite3.connect(output / "dp" / "runtime_persistent.db")
         self.assertEqual(
             runtime.execute('SELECT STATE FROM ENTITY_RUNTIME_DATA WHERE ENTITY_ID="user-1"').fetchone()[0],
             "ACTIVE",
@@ -144,7 +144,7 @@ class V101SQLiteMigrationTest(unittest.TestCase):
             runtime.execute("SELECT IDLE_EXPIRES_AT FROM SESSION").fetchone()[0],
             "0001-01-01 00:00:00",
         )
-        config = sqlite3.connect(output / "configdb.db")
+        config = sqlite3.connect(output / "dp" / "configdb.db")
         self.assertEqual(config.execute('SELECT HANDLE FROM ENTITY_TYPES WHERE ID="type-user"').fetchone()[0], "person")
         self.assertEqual(config.execute('SELECT OU_ID FROM FLOW WHERE ID="flow-1"').fetchone()[0], "ou-default")
         self.assertEqual(
@@ -155,6 +155,16 @@ class V101SQLiteMigrationTest(unittest.TestCase):
             config.execute('SELECT ASSIGNMENT_OU_ID FROM ROLE_ASSIGNMENT WHERE ASSIGNEE_ID="group-1"').fetchone()[0],
             "ou-default",
         )
+        cp_config = sqlite3.connect(output / "cp" / "configdb.db")
+        cp_entity = sqlite3.connect(output / "cp" / "entitydb.db")
+        self.assertEqual(cp_config.execute('SELECT COUNT(*) FROM ROLE_ASSIGNMENT').fetchone()[0], 2)
+        self.assertEqual(cp_entity.execute('SELECT COUNT(*) FROM ENTITY').fetchone()[0], 1)
+        self.assertEqual(
+            cp_entity.execute('SELECT ID FROM ENTITY').fetchone()[0],
+            entity.execute('SELECT ID FROM ENTITY').fetchone()[0],
+        )
+        cp_config.close()
+        cp_entity.close()
 
     def test_refuses_multiple_ous_even_when_default_is_selected(self) -> None:
         db = sqlite3.connect(self.sources["entitydb"])
