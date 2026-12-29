@@ -109,6 +109,81 @@ func (_c *InboundClientServiceInterfaceMock_CreateInboundClient_Call) RunAndRetu
 	return _c
 }
 
+// CreateInboundClientWithOAuthClientID provides a mock function for the type InboundClientServiceInterfaceMock
+func (_mock *InboundClientServiceInterfaceMock) CreateInboundClientWithOAuthClientID(ctx context.Context, client *model.InboundClient, oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error {
+	ret := _mock.Called(ctx, client, oauthProfile, hasClientSecret, oauthClientID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateInboundClientWithOAuthClientID")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *model.InboundClient, *providers.OAuthProfile, bool, string) error); ok {
+		r0 = returnFunc(ctx, client, oauthProfile, hasClientSecret, oauthClientID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateInboundClientWithOAuthClientID'
+type InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call struct {
+	*mock.Call
+}
+
+// CreateInboundClientWithOAuthClientID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - client *model.InboundClient
+//   - oauthProfile *providers.OAuthProfile
+//   - hasClientSecret bool
+//   - oauthClientID string
+func (_e *InboundClientServiceInterfaceMock_Expecter) CreateInboundClientWithOAuthClientID(ctx interface{}, client interface{}, oauthProfile interface{}, hasClientSecret interface{}, oauthClientID interface{}) *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call {
+	return &InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call{Call: _e.mock.On("CreateInboundClientWithOAuthClientID", ctx, client, oauthProfile, hasClientSecret, oauthClientID)}
+}
+
+func (_c *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call) Run(run func(ctx context.Context, client *model.InboundClient, oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string)) *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *model.InboundClient
+		if args[1] != nil {
+			arg1 = args[1].(*model.InboundClient)
+		}
+		var arg2 *providers.OAuthProfile
+		if args[2] != nil {
+			arg2 = args[2].(*providers.OAuthProfile)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call) Return(err error) *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call) RunAndReturn(run func(ctx context.Context, client *model.InboundClient, oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error) *InboundClientServiceInterfaceMock_CreateInboundClientWithOAuthClientID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteInboundClient provides a mock function for the type InboundClientServiceInterfaceMock
 func (_mock *InboundClientServiceInterfaceMock) DeleteInboundClient(ctx context.Context, entityID string) error {
 	ret := _mock.Called(ctx, entityID)
@@ -162,6 +237,69 @@ func (_c *InboundClientServiceInterfaceMock_DeleteInboundClient_Call) Return(err
 }
 
 func (_c *InboundClientServiceInterfaceMock_DeleteInboundClient_Call) RunAndReturn(run func(ctx context.Context, entityID string) error) *InboundClientServiceInterfaceMock_DeleteInboundClient_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteInboundClientWithOAuthClientID provides a mock function for the type InboundClientServiceInterfaceMock
+func (_mock *InboundClientServiceInterfaceMock) DeleteInboundClientWithOAuthClientID(ctx context.Context, entityID string, oauthClientID string) error {
+	ret := _mock.Called(ctx, entityID, oauthClientID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteInboundClientWithOAuthClientID")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, entityID, oauthClientID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteInboundClientWithOAuthClientID'
+type InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call struct {
+	*mock.Call
+}
+
+// DeleteInboundClientWithOAuthClientID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - oauthClientID string
+func (_e *InboundClientServiceInterfaceMock_Expecter) DeleteInboundClientWithOAuthClientID(ctx interface{}, entityID interface{}, oauthClientID interface{}) *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call {
+	return &InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call{Call: _e.mock.On("DeleteInboundClientWithOAuthClientID", ctx, entityID, oauthClientID)}
+}
+
+func (_c *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call) Run(run func(ctx context.Context, entityID string, oauthClientID string)) *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call) Return(err error) *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call) RunAndReturn(run func(ctx context.Context, entityID string, oauthClientID string) error) *InboundClientServiceInterfaceMock_DeleteInboundClientWithOAuthClientID_Call {
 	_c.Call.Return(run)
 	return _c
 }
