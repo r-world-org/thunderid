@@ -17,15 +17,30 @@ CP_PORT=8095
 # QUICKSTART_GATEWAY_KEY and its SHA-256 hex digest QUICKSTART_GATEWAY_KEY_HASH, and exports the
 # key for the bootstrap template.
 new_gateway_key() {
-    QUICKSTART_GATEWAY_KEY="${QUICKSTART_GATEWAY_KEY:-$(openssl rand -hex 32)}"
-    QUICKSTART_GATEWAY_KEY_HASH="$(printf '%s' "$QUICKSTART_GATEWAY_KEY" | openssl dgst -sha256 | awk '{print $NF}')"
-    export QUICKSTART_GATEWAY_KEY
+    QUICKSTART_GATEWAY_KEY="\${QUICKSTART_GATEWAY_KEY:-$(openssl rand -hex 32)}"
+    local calculated_hash
+    calculated_hash="$(printf '%s' "$QUICKSTART_GATEWAY_KEY" | openssl dgst -sha256 | awk '{print $NF}')"
+    if [[ -n "\${QUICKSTART_GATEWAY_KEY_HASH:-}" && "$QUICKSTART_GATEWAY_KEY_HASH" != "$calculated_hash" ]]; then
+        echo "❌ QUICKSTART_GATEWAY_KEY_HASH does not match QUICKSTART_GATEWAY_KEY." >&2
+        return 1
+    fi
+    QUICKSTART_GATEWAY_KEY_HASH="$calculated_hash"
+    export QUICKSTART_GATEWAY_KEY QUICKSTART_GATEWAY_KEY_HASH
 }
 
-# trust_gateway_key makes the Data Plane trust the generated key, by writing its digest into
-# dp/deployment.yaml as server.security.management_api_key_hash right after the "  security:" line.
-# A digest from an earlier setup is replaced, so running setup again re-keys the link.
+# trust_gateway_key makes the Data Plane trust the generated key. A Helm-managed deployment may
+# provide the matching digest in its read-only deployment.yaml ConfigMap; in that mode verify it
+# rather than trying to rewrite a mounted ConfigMap. Local Quickstart keeps the original behavior.
 trust_gateway_key() {
+    local configured_hash
+    configured_hash="$(sed -n 's/^[[:space:]]*management_api_key_hash:[[:space:]]*"\([^"]*\)".*/\1/p' dp/deployment.yaml | head -n 1)"
+    if [[ "$configured_hash" == "$QUICKSTART_GATEWAY_KEY_HASH" ]]; then
+        return 0
+    fi
+    if [[ "\${QUICKSTART_CONFIG_READONLY:-false}" == "true" ]]; then
+        echo "❌ Read-only DP deployment.yaml must already contain the matching management_api_key_hash." >&2
+        return 1
+    fi
     awk -v hash="$QUICKSTART_GATEWAY_KEY_HASH" '
         /^    management_api_key_hash:/ { next }
         { print }
