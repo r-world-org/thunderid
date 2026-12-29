@@ -25,6 +25,7 @@ import (
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/filter"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/mcp/tool"
 )
 
@@ -171,6 +172,14 @@ func RegisterMCPTools(server *mcp.Server, userService UserServiceInterface,
 	}, tools.listUsers)
 
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "get_current_identity",
+		Description: `Get the profile of the user authenticated on this request. The identity comes from the verified bearer token; ` +
+			`the caller cannot select another user. It never returns a password or other credential.`,
+		InputSchema: tool.GenerateSchema[struct{}](),
+		Annotations: &mcp.ToolAnnotations{Title: "Get Current Identity", ReadOnlyHint: true, OpenWorldHint: new(false)},
+	}, tools.getCurrentIdentity)
+
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "get_user",
 		Description: `Get one user: their name, type, organization unit, status and attributes. It never ` +
 			`returns a password or other credential. Groups, roles and permissions come back only when ` +
@@ -261,6 +270,28 @@ func (t *userTools) listUsers(ctx context.Context, _ *mcp.CallToolRequest, input
 			ProjectID: u.ProjectID, Status: statusOf(u.Status)})
 	}
 	return nil, &userListMCPResponse{TotalResults: list.TotalResults, Users: users}, nil
+}
+
+// getCurrentIdentity handles the get_current_identity tool call. It derives the user ID from the
+// authenticated security context and never accepts a caller-supplied subject.
+func (t *userTools) getCurrentIdentity(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (
+	*mcp.CallToolResult, *userMCPDetails, error) {
+	if security.IsManagementAPIKey(ctx) {
+		return nil, nil, errors.New("failed to get current identity: the caller is not an authenticated user")
+	}
+	userID := security.GetSubject(ctx)
+	if userID == "" {
+		return nil, nil, errors.New("failed to get current identity: no authenticated user identity is present")
+	}
+	u, svcErr := t.userService.GetUser(ctx, userID, true)
+	if svcErr != nil {
+		return nil, nil, fmt.Errorf("failed to get current identity: %s", svcErr.ErrorDescription)
+	}
+	schema, err := t.schemaOf(ctx, u.Type)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get current identity: %w", err)
+	}
+	return nil, describeUser(u, schema), nil
 }
 
 // getUser handles the get_user tool call.
