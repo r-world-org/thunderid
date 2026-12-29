@@ -1,0 +1,73 @@
+name: PLN-39 ThunderID Owner MCP candidate image
+
+on:
+  push:
+    branches: ['build/pln39-owner-mcp-candidate-e29d9f14']
+    paths: ['.github/workflows/pln39-owner-mcp-candidate.yml']
+
+concurrency:
+  group: pln39-owner-mcp-candidate-e29d9f14
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_SHA: e29d9f142311f4a007e219e4a96921e0c7db6704
+      IMAGE: ghcr.io/r-world-org/thunderid
+      CANDIDATE_TAG: 1.0.1-pln39-e29d9f142311
+    steps:
+      - name: Checkout exact source with registered Users Groups Roles MCP tools
+        uses: actions/checkout@34e114876b0b11c390a56381fe6ac0403b4cbd6f
+        with:
+          ref: e29d9f142311f4a007e219e4a96921e0c7db6704
+          persist-credentials: false
+      - name: Verify source, MCP registration and architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(tr -d '[:space:]' < version.txt)" = v1.0.1
+          test "$(uname -m)" = aarch64
+          grep -q 'user.RegisterMCPTools' backend/cmd/cpserver/servicemanager.go
+          grep -q 'group.RegisterMCPTools' backend/cmd/cpserver/servicemanager.go
+          grep -q 'role.RegisterMCPTools' backend/cmd/cpserver/servicemanager.go
+          test -s backend/internal/user/tools.go
+          test -s backend/internal/group/tools.go
+          test -s backend/internal/role/tools.go
+          git diff --exit-code
+      - name: Run focused Users Groups Roles MCP package tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd backend
+          go test ./internal/user ./internal/group ./internal/role ./cmd/cpserver/...
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish immutable candidate tag only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if docker buildx imagetools inspect "$IMAGE:$CANDIDATE_TAG" >/dev/null 2>&1; then
+            echo "::error::Candidate tag already exists; do not overwrite it."
+            exit 1
+          fi
+          docker buildx build --platform linux/arm64 --file Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/r-world-org/thunderid" \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            --tag "$IMAGE:$CANDIDATE_TAG" --metadata-file "$RUNNER_TEMP/pln39-image.json" --push .
+          digest="$(jq -er '.[\"containerimage.digest\"]' "$RUNNER_TEMP/pln39-image.json")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect "$IMAGE@$digest"
+          printf 'Source: %s\\nCandidate: %s@%s\\nPlatform: linux/arm64\\n' "$SOURCE_SHA" "$IMAGE" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
