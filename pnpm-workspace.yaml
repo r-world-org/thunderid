@@ -81,6 +81,12 @@ catalog:
   zod: 4.6.6
 
 overrides:
+  # JUSTIFICATION: Fixes GHSA-wp8c-jm64-5g84, parse5 low-surrogate pairing DoS.
+  # Transitive via docs -> Docusaurus/cheerio and Scalar -> rehype, plus jsdom
+  # in frontend tests. Cheerio still requires parse5 7.x, which has no patched
+  # release. Keep all affected paths on the tested 8.1.1 release.
+  # Added 2026-12-24. Remove once these consumers require parse5 >=8.1.1.
+  parse5@>=7.0.0 <8.1.1: 8.1.1
   # JUSTIFICATION: Fixes GHSA-w7jw-789q-3m8p and GHSA-395f-4hp3-45gv (quadratic-complexity DoS in
   # shell-quote parse()), and GHSA-pqg4-j6r4-53mv (command injection in quote() via a line terminator
   # in a token after a `{ comment }` token, fixed in 1.11.0). Transitive via docusaurus dev server
