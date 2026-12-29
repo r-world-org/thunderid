@@ -964,7 +964,19 @@ func (s *agentService) reconcileInboundForUpdate(ctx context.Context, agentID st
 		return client, oauthProfile, nil
 	}
 
-	if err := s.inboundClientService.CreateInboundClient(ctx, &client, oauthProfile, hasSecret); err != nil {
+	var err error
+	if oauthProfile != nil && oauthProfile.Certificate != nil {
+		if getErr != nil && !errors.Is(getErr, inboundclient.ErrInboundClientNotFound) {
+			s.logger.Error(ctx, "Failed to read inbound client during certificate update",
+				log.String("agentID", agentID), log.Error(getErr))
+			return inboundmodel.InboundClient{}, nil, &tidcommon.InternalServerError
+		}
+		err = s.inboundClientService.CreateInboundClientWithOAuthClientID(ctx, &client,
+			oauthProfile, hasSecret, clientID)
+	} else {
+		err = s.inboundClientService.CreateInboundClient(ctx, &client, oauthProfile, hasSecret)
+	}
+	if err != nil {
 		if svcErr := s.translateInboundClientError(ctx, err); svcErr != nil {
 			return inboundmodel.InboundClient{}, nil, svcErr
 		}
