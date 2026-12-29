@@ -319,8 +319,13 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
         old = {name: sqlite3.connect(snapshots[name]) for name in DB_NAMES}
         for db in old.values():
             db.row_factory = sqlite3.Row
-        new_paths = {name: output / f"{name}.db" for name in DB_NAMES}
-        new = {name: sqlite3.connect(new_paths[name]) for name in DB_NAMES}
+        dp_dir = output / "dp"
+        cp_dir = output / "cp"
+        dp_dir.mkdir(mode=0o700)
+        cp_dir.mkdir(mode=0o700)
+        dp_paths = {name: dp_dir / f"{name}.db" for name in DB_NAMES}
+        cp_paths = {"configdb": cp_dir / "configdb.db", "entitydb": cp_dir / "entitydb.db"}
+        new = {name: sqlite3.connect(dp_paths[name]) for name in DB_NAMES}
         try:
             ou_id = default_ou_id(old["entitydb"], args.default_ou_id)
             handles = entity_type_handles(old["configdb"])
@@ -384,22 +389,49 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
             if row_count(new["runtime_persistent"], "SESSION_PARTICIPANT") != row_count(old["runtime_persistent"], "SSO_SESSION_PARTICIPANT"):
                 fail("SSO session participant migration row count mismatch")
 
-            for path in new_paths.values():
+            # CP and DP must start with the same identity/configuration records so a user
+            # authenticated by DP can be resolved by native CP user/group/role services.
+            # Runtime Persistent/Transient remain DP-only.
+            cp_counts: dict[str, Any] = {}
+            for name in ("configdb", "entitydb"):
+                online_backup(dp_paths[name], cp_paths[name])
+                cp_db = sqlite3.connect(cp_paths[name])
+                try:
+                    quick = cp_db.execute("PRAGMA quick_check").fetchone()[0]
+                    if quick != "ok":
+                        fail(f"CP {name} seed quick_check failed: {quick}")
+                    if tables(cp_db) != tables(new[name]):
+                        fail(f"CP {name} seed table set differs from DP")
+                    cp_counts[name] = {table: row_count(cp_db, table) for table in tables(cp_db)}
+                    for table in tables(cp_db):
+                        if row_count(cp_db, table) != row_count(new[name], table):
+                            fail(f"CP {name}.{table} row count differs from DP seed")
+                finally:
+                    cp_db.close()
+
+            for path in dp_paths.values():
+                os.chmod(path, 0o600)
+            for path in cp_paths.values():
                 os.chmod(path, 0o600)
 
             report = {
-                "migration": "v1.0.1-single-plane-sqlite-to-v2-data-plane",
+                "migration": "v1.0.1-single-plane-sqlite-to-v2-cpdp",
                 "status": "PASS",
                 "source": {name: {"path": str(path), "sha256": sha256(path)} for name, path in source_paths.items()},
-                "output": {name: {"path": str(path), "sha256": sha256(path)} for name, path in new_paths.items()},
+                "output": {
+                    "dp": {name: {"path": str(path), "sha256": sha256(path)} for name, path in dp_paths.items()},
+                    "cp": {name: {"path": str(path), "sha256": sha256(path)} for name, path in cp_paths.items()},
+                },
                 "default_ou_id": ou_id,
                 "entity_type_handles": handles,
-                "counts": counts,
+                "counts": {"dp": counts, "cp_seed": cp_counts},
                 "notes": [
                     "Source DBs were opened read-only and snapshotted with SQLite online backup API.",
-                    "Only the v2 Data Plane DB set is produced; CP DBs must be initialized separately with setup-cp.sh.",
-                    "All old entity STATE values are moved to runtime_persistent.ENTITY_RUNTIME_DATA.",
-                    "All v1.0.1 SSO sessions are converted to v2 SESSION records.",
+                    "Config and Entity DBs are copied to both CP and DP so authenticated DP subjects, groups and roles resolve on CP.",
+                    "Runtime Persistent and Runtime Transient are DP-only; CP does not receive old runtime DBs.",
+                    "CP setup/bootstrap must add the CP gateway/version resources after the identity/config seed is restored.",
+                    "All old entity STATE values are moved to DP runtime_persistent.ENTITY_RUNTIME_DATA.",
+                    "All v1.0.1 SSO sessions are converted to DP SESSION records.",
                     "This migration does not deploy services, alter Helm, or change OAuth/authorization policy.",
                 ],
             }
@@ -431,7 +463,7 @@ if __name__ == "__main__":
             "status": result["status"],
             "output": result["output"],
             "counts": result["counts"],
-            "report": str(Path(result["output"]["configdb"]["path"]).parent / "migration-report.json"),
+            "report": str(Path(result["output"]["dp"]["configdb"]["path"]).parent.parent / "migration-report.json"),
         }, indent=2, sort_keys=True))
     except Exception as exc:
         print(f"Migration preflight failed: {exc}", file=sys.stderr)
