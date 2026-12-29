@@ -12,8 +12,9 @@
 set -e
 
 cd /opt/thunderid-quickstart
+SETUP_MARKER="${QUICKSTART_SETUP_MARKER:-/opt/thunderid-quickstart/.quickstart-setup-done}"
 
-if [ ! -f .quickstart-setup-done ]; then
+if [ ! -f "$SETUP_MARKER" ]; then
     ./setup.sh
 fi
 
