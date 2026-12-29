@@ -312,6 +312,8 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
             online_backup(source_paths[name], snapshots[name])
 
         old = {name: sqlite3.connect(snapshots[name]) for name in DB_NAMES}
+        for db in old.values():
+            db.row_factory = sqlite3.Row
         new_paths = {name: output / f"{name}.db" for name in DB_NAMES}
         new = {name: sqlite3.connect(new_paths[name]) for name in DB_NAMES}
         try:
