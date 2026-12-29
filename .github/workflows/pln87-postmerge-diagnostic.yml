@@ -1,0 +1,74 @@
+name: PLN-87 post-merge isolated diagnostics
+on:
+  push:
+    branches: ['diagnostic/pln87-native-postmerge-90c76e44']
+    paths: ['.github/workflows/pln87-postmerge-diagnostic.yml']
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: 90c76e44f5f07bcf8a13579527d50c24e4e6837f
+  GOFLAGS: -mod=readonly
+jobs:
+  native-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 90c76e44f5f07bcf8a13579527d50c24e4e6837f
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - uses: ./.github/actions/setup-go
+      - name: Check native formatting and generated mocks
+        id: format
+        run: |
+          set -euo pipefail
+          gofmt -w backend/internal/agent/service.go backend/internal/agent/service_test.go backend/internal/inboundclient/service.go backend/internal/inboundclient/service_test.go
+          make install-mockery
+          make mockery
+          git diff --no-ext-diff -- backend/internal/agent backend/internal/inboundclient backend/tests/mocks/inboundclientmock
+          git diff --exit-code -- backend/internal/agent backend/internal/inboundclient backend/tests/mocks/inboundclientmock
+      - name: Run isolated backend regression (not release gate)
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: go test -count=1 -v ./internal/agent ./internal/inboundclient
+  dependency-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 90c76e44f5f07bcf8a13579527d50c24e4e6837f
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          node-version: '24'
+          cache-store: 'false'
+      - name: Resolve patched versions in isolated checkout without audit exceptions
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("pnpm-workspace.yaml")
+          s = p.read_text()
+          assert s.count("\noverrides:\n") == 1
+          s = s.replace("\noverrides:\n", "\noverrides:\n  'parse5@>=7.0.0 <8.1.1': 8.1.1\n  'domutils@>=1.3.0 <=4.0.2': 4.0.3\n  'es-toolkit@>=1.26.0 <1.53.1': 1.53.1\n")
+          p.write_text(s)
+          PY
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          pnpm audit --ignore-registry-errors --audit-level=high
+      - name: Archive exact proposed dependency files (not adopted)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pln87-isolated-patched-lockfile
+          path: |
+            pnpm-workspace.yaml
+            pnpm-lock.yaml
+          if-no-files-found: error
+      - name: Verify frozen install and affected build paths
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm --dir frontend build:packages
+          pnpm --dir docs build
