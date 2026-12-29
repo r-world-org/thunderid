@@ -9,14 +9,14 @@ The v2 Quickstart is two deployments:
 - **Data Plane (DP):** owns the runtime configuration and identity data, OAuth/OIDC, sessions, revocation state and runtime services. It is the Control Plane's default gateway.
 - **Control Plane (CP):** owns projects, gateways and configuration versions. It has its own Config and Entity databases and no runtime databases. The CP console authors configuration on the DP gateway.
 
-A v1.0.1 deployment's existing Config, Entity, Runtime Persistent and Runtime Transient databases are migrated into the **DP** database set. They are not copied into the CP database. The CP database is a separate fresh initialization and its gateway/sign-in relationship must be established by the Quickstart bootstrap contract.
+A v1.0.1 deployment's existing Config and Entity databases are migrated into **both CP and DP**. The same user, group, role and resource IDs must exist on both planes so a subject authenticated by DP can be resolved by native CP management tools. Runtime Persistent and Runtime Transient are migrated into **DP only**. CP-specific gateway/version resources are then added by the Quickstart CP bootstrap contract.
 
 ## Isolated conversion utility
 
 `backend/scripts/upgrade_v101_sqlite_cpdp.py`:
 
 - opens each source database read-only and takes a consistent SQLite online-backup snapshot;
-- writes four new v2 DP databases to a new output directory;
+- writes four new v2 DP databases and matching CP Config/Entity seed databases to a new output directory;
 - never updates the source database files;
 - requires exactly one source OU; multi-OU sources fail closed until a per-resource OU mapping is supplied;
 - derives Entity Type handles from names and fails on collisions;
@@ -38,7 +38,7 @@ python3 backend/scripts/upgrade_v101_sqlite_cpdp.py \
   --output-dir /secure/isolated/migrated-dp
 ```
 
-The output contains only the migrated DP database set. It does not create the CP databases, certificates, management API key, gateway registration, CP sign-in resources, Kubernetes Services, Helm values or ingress routes.
+The output contains `dp/{configdb,entitydb,runtime_persistent,runtime_transient}.db` and `cp/{configdb,entitydb}.db`. It does not create certificates, the management API key, gateway registration, CP sign-in resources, Kubernetes Services, Helm values or ingress routes.
 
 ## Important deployment work still required
 
