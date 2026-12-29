@@ -55,6 +55,8 @@ type InboundClientServiceInterface interface {
 		oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error
 	// DeleteInboundClient removes the inbound client, OAuth profile, and certificates for the given entity.
 	DeleteInboundClient(ctx context.Context, entityID string) error
+	// DeleteInboundClientWithOAuthClientID compensates a newly created profile if its entity update fails.
+	DeleteInboundClientWithOAuthClientID(ctx context.Context, entityID, oauthClientID string) error
 	// Validate resolves flow defaults and validates FK constraints and OAuth profile without persisting.
 	Validate(ctx context.Context, client *inboundmodel.InboundClient,
 		oauthProfile *providers.OAuthProfile, hasClientSecret bool) error
@@ -420,6 +422,22 @@ func (s *inboundClientService) DeleteInboundClient(ctx context.Context, entityID
 	}
 	// Capture OAuth client_id before the caller deletes the entity itself.
 	oauthClientID := s.resolveClientID(ctx, entityID)
+	return s.deleteInboundClient(ctx, entityID, oauthClientID)
+}
+
+// DeleteInboundClientWithOAuthClientID uses the exact ID used upon initial profile creation.
+func (s *inboundClientService) DeleteInboundClientWithOAuthClientID(ctx context.Context,
+	entityID, oauthClientID string) error {
+	if s.store.IsDeclarative(ctx, entityID) {
+		return ErrCannotModifyDeclarative
+	}
+	if oauthClientID == "" {
+		return ErrOAuthCertificateRequiresClientID
+	}
+	return s.deleteInboundClient(ctx, entityID, oauthClientID)
+}
+
+func (s *inboundClientService) deleteInboundClient(ctx context.Context, entityID, oauthClientID string) error {
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
 		if err := s.store.DeleteInboundClient(txCtx, entityID); err != nil {
 			return err
