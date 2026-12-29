@@ -71,7 +71,12 @@ def row_count(db: sqlite3.Connection, table: str) -> int:
 def online_backup(source: Path, destination: Path) -> None:
     if not source.is_file():
         fail(f"Source database does not exist: {source}")
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    # A standalone SQLite online-backup output may retain journal_mode=WAL without
+    # carrying its transient -wal/-shm sidecars. In that case immutable=1 lets SQLite
+    # read the self-contained snapshot without trying to create a shared-memory file.
+    has_sidecars = Path(str(source) + "-wal").exists() or Path(str(source) + "-shm").exists()
+    uri = f"file:{source}?mode=ro" if has_sidecars else f"file:{source}?mode=ro&immutable=1"
+    src = sqlite3.connect(uri, uri=True)
     dst = sqlite3.connect(destination)
     try:
         src.backup(dst)
