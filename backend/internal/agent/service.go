@@ -278,10 +278,21 @@ func (s *agentService) UpdateAgent(ctx context.Context, agentID string,
 		return nil, svcErr
 	}
 
-	resolvedClient, resolvedOAuth, svcErr := s.reconcileInboundForUpdate(
+	resolvedClient, resolvedOAuth, createdCertificate, svcErr := s.reconcileInboundForUpdate(
 		ctx, agentID, req, clientID, clientSecret)
 	if svcErr != nil {
 		return nil, svcErr
+	}
+
+	// The entity and inbound profile may use separate databases. If updating the
+	// entity fails, remove only the newly-created inbound profile and certificate.
+	rollbackNewCertificate := func() {
+		if createdCertificate {
+			if err := s.inboundClientService.DeleteInboundClientWithOAuthClientID(ctx, agentID, clientID); err != nil {
+				s.logger.Error(ctx, "Failed to compensate new agent certificate profile",
+					log.String("agentID", agentID), log.Error(err))
+			}
+		}
 	}
 
 	if resolvedOAuth == nil {
@@ -299,12 +310,14 @@ func (s *agentService) UpdateAgent(ctx context.Context, agentID string,
 	}
 	sysAttrsJSON, marshalErr := buildSystemAttributesJSON(req.Name, req.Description, owner, clientID)
 	if marshalErr != nil {
+		rollbackNewCertificate()
 		s.logger.Error(ctx, "Failed to build system attributes for update", log.Error(marshalErr))
 		return nil, &tidcommon.InternalServerError
 	}
 	updatedEntity.SystemAttributes = sysAttrsJSON
 
 	if _, err := s.entityService.UpdateEntity(ctx, agentID, updatedEntity); err != nil {
+		rollbackNewCertificate()
 		if mapped := mapEntityError(err); mapped != nil {
 			return nil, mapped
 		}
@@ -923,7 +936,7 @@ func (s *agentService) createInboundForAgent(ctx context.Context, agentID string
 // reconcileInboundForUpdate creates, updates, or removes the inbound client row and returns the mutated structs.
 func (s *agentService) reconcileInboundForUpdate(ctx context.Context, agentID string,
 	req *model.UpdateAgentRequest, clientID, clientSecret string,
-) (inboundmodel.InboundClient, *providers.OAuthProfile, *tidcommon.ServiceError) {
+) (inboundmodel.InboundClient, *providers.OAuthProfile, bool, *tidcommon.ServiceError) {
 	wantsInbound := updateNeedsInboundClient(req)
 
 	existingClient, getErr := s.inboundClientService.GetInboundClientByEntityID(ctx, agentID)
@@ -934,14 +947,14 @@ func (s *agentService) reconcileInboundForUpdate(ctx context.Context, agentID st
 			if err := s.inboundClientService.DeleteInboundClient(ctx, agentID); err != nil &&
 				!errors.Is(err, inboundclient.ErrInboundClientNotFound) {
 				if svcErr := s.translateInboundClientError(ctx, err); svcErr != nil {
-					return inboundmodel.InboundClient{}, nil, svcErr
+					return inboundmodel.InboundClient{}, nil, false, svcErr
 				}
 				s.logger.Error(ctx, "Failed to remove inbound client during update",
 					log.Error(err), log.String("agentID", agentID))
-				return inboundmodel.InboundClient{}, nil, &tidcommon.InternalServerError
+				return inboundmodel.InboundClient{}, nil, false, &tidcommon.InternalServerError
 			}
 		}
-		return inboundmodel.InboundClient{}, nil, nil
+		return inboundmodel.InboundClient{}, nil, false, nil
 	}
 
 	client := buildInboundClientRecord(agentID, req.AuthFlowID, req.RegistrationFlowID,
@@ -955,21 +968,22 @@ func (s *agentService) reconcileInboundForUpdate(ctx context.Context, agentID st
 		if err := s.inboundClientService.UpdateInboundClient(ctx, &client,
 			oauthProfile, hasSecret, clientID); err != nil {
 			if svcErr := s.translateInboundClientError(ctx, err); svcErr != nil {
-				return inboundmodel.InboundClient{}, nil, svcErr
+				return inboundmodel.InboundClient{}, nil, false, svcErr
 			}
 			s.logger.Error(ctx, "Failed to update inbound client",
 				log.Error(err), log.String("agentID", agentID))
-			return inboundmodel.InboundClient{}, nil, &tidcommon.InternalServerError
+			return inboundmodel.InboundClient{}, nil, false, &tidcommon.InternalServerError
 		}
-		return client, oauthProfile, nil
+		return client, oauthProfile, false, nil
 	}
 
 	var err error
-	if oauthProfile != nil && oauthProfile.Certificate != nil {
+	createdCertificate := oauthProfile != nil && oauthProfile.Certificate != nil
+	if createdCertificate {
 		if getErr != nil && !errors.Is(getErr, inboundclient.ErrInboundClientNotFound) {
 			s.logger.Error(ctx, "Failed to read inbound client during certificate update",
 				log.String("agentID", agentID), log.Error(getErr))
-			return inboundmodel.InboundClient{}, nil, &tidcommon.InternalServerError
+			return inboundmodel.InboundClient{}, nil, false, &tidcommon.InternalServerError
 		}
 		err = s.inboundClientService.CreateInboundClientWithOAuthClientID(ctx, &client,
 			oauthProfile, hasSecret, clientID)
@@ -978,13 +992,13 @@ func (s *agentService) reconcileInboundForUpdate(ctx context.Context, agentID st
 	}
 	if err != nil {
 		if svcErr := s.translateInboundClientError(ctx, err); svcErr != nil {
-			return inboundmodel.InboundClient{}, nil, svcErr
+			return inboundmodel.InboundClient{}, nil, false, svcErr
 		}
 		s.logger.Error(ctx, "Failed to create inbound client during update",
 			log.Error(err), log.String("agentID", agentID))
-		return inboundmodel.InboundClient{}, nil, &tidcommon.InternalServerError
+		return inboundmodel.InboundClient{}, nil, false, &tidcommon.InternalServerError
 	}
-	return client, oauthProfile, nil
+	return client, oauthProfile, createdCertificate, nil
 }
 
 // composeGetResponse builds the GET response by loading inbound client, OAuth profile, and certificates for the entity.
