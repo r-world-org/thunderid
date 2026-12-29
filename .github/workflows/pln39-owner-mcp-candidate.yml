@@ -67,7 +67,7 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/r-world-org/thunderid" \
             --label "org.opencontainers.image.revision=$SOURCE_SHA" \
             --tag "$IMAGE:$CANDIDATE_TAG" --metadata-file "$RUNNER_TEMP/pln39-image.json" --push .
-          digest="$(jq -er '.[\"containerimage.digest\"]' "$RUNNER_TEMP/pln39-image.json")"
+          digest="$(jq -er '.["containerimage.digest"]' "$RUNNER_TEMP/pln39-image.json")"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker buildx imagetools inspect "$IMAGE@$digest"
           printf 'Source: %s\\nCandidate: %s@%s\\nPlatform: linux/arm64\\n' "$SOURCE_SHA" "$IMAGE" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
