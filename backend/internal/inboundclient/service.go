@@ -40,6 +40,9 @@ type InboundClientServiceInterface interface {
 	// CreateInboundClient validates and persists a new inbound auth profile, certificates, and OAuth config.
 	CreateInboundClient(ctx context.Context, client *inboundmodel.InboundClient,
 		oauthProfile *providers.OAuthProfile, hasClientSecret bool) error
+	// CreateInboundClientWithOAuthClientID uses the validated client ID before it is persisted on the entity.
+	CreateInboundClientWithOAuthClientID(ctx context.Context, client *inboundmodel.InboundClient,
+		oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error
 	// GetInboundClientByEntityID returns the inbound client for the given entity.
 	GetInboundClientByEntityID(ctx context.Context, entityID string) (*inboundmodel.InboundClient, error)
 	// GetInboundClientList returns all inbound clients.
@@ -127,6 +130,21 @@ func newInboundClientService(store inboundClientStoreInterface, transactioner pr
 // CreateInboundClient validates and persists a new inbound auth profile, certificates, and OAuth config.
 func (s *inboundClientService) CreateInboundClient(ctx context.Context, client *inboundmodel.InboundClient,
 	oauthProfile *providers.OAuthProfile, hasClientSecret bool) error {
+	return s.createInboundClient(ctx, client, oauthProfile, hasClientSecret, "")
+}
+
+// CreateInboundClientWithOAuthClientID uses the explicit validated ID during an agent update.
+func (s *inboundClientService) CreateInboundClientWithOAuthClientID(ctx context.Context,
+	client *inboundmodel.InboundClient, oauthProfile *providers.OAuthProfile,
+	hasClientSecret bool, oauthClientID string) error {
+	if oauthClientID == "" {
+		return ErrOAuthCertificateRequiresClientID
+	}
+	return s.createInboundClient(ctx, client, oauthProfile, hasClientSecret, oauthClientID)
+}
+
+func (s *inboundClientService) createInboundClient(ctx context.Context, client *inboundmodel.InboundClient,
+	oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error {
 	if client == nil {
 		return fmt.Errorf("inbound client is required")
 	}
@@ -163,7 +181,9 @@ func (s *inboundClientService) CreateInboundClient(ctx context.Context, client *
 	pruneScopeClaims(oauthProfile, scopeClaimPruneSet(seeded, client.AllowedUserTypes, validAttrs))
 	seedIDTokenUserAttributes(oauthProfile, validAttrs)
 	applyInboundDefaults(client, oauthProfile)
-	oauthClientID := s.resolveClientID(ctx, client.ID)
+	if oauthClientID == "" {
+		oauthClientID = s.resolveClientID(ctx, client.ID)
+	}
 	if err := validateOAuthCertificateClientID(oauthProfile, oauthClientID); err != nil {
 		return err
 	}
