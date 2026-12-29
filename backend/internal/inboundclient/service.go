@@ -40,6 +40,9 @@ type InboundClientServiceInterface interface {
 	// CreateInboundClient validates and persists a new inbound auth profile, certificates, and OAuth config.
 	CreateInboundClient(ctx context.Context, client *inboundmodel.InboundClient,
 		oauthProfile *providers.OAuthProfile, hasClientSecret bool) error
+	// CreateInboundClientWithOAuthClientID uses the validated client ID before it is persisted on the entity.
+	CreateInboundClientWithOAuthClientID(ctx context.Context, client *inboundmodel.InboundClient,
+		oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error
 	// GetInboundClientByEntityID returns the inbound client for the given entity.
 	GetInboundClientByEntityID(ctx context.Context, entityID string) (*inboundmodel.InboundClient, error)
 	// GetInboundClientList returns all inbound clients.
@@ -52,6 +55,8 @@ type InboundClientServiceInterface interface {
 		oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error
 	// DeleteInboundClient removes the inbound client, OAuth profile, and certificates for the given entity.
 	DeleteInboundClient(ctx context.Context, entityID string) error
+	// DeleteInboundClientWithOAuthClientID compensates a newly created profile if its entity update fails.
+	DeleteInboundClientWithOAuthClientID(ctx context.Context, entityID, oauthClientID string) error
 	// Validate resolves flow defaults and validates FK constraints and OAuth profile without persisting.
 	Validate(ctx context.Context, client *inboundmodel.InboundClient,
 		oauthProfile *providers.OAuthProfile, hasClientSecret bool) error
@@ -127,6 +132,21 @@ func newInboundClientService(store inboundClientStoreInterface, transactioner pr
 // CreateInboundClient validates and persists a new inbound auth profile, certificates, and OAuth config.
 func (s *inboundClientService) CreateInboundClient(ctx context.Context, client *inboundmodel.InboundClient,
 	oauthProfile *providers.OAuthProfile, hasClientSecret bool) error {
+	return s.createInboundClient(ctx, client, oauthProfile, hasClientSecret, "")
+}
+
+// CreateInboundClientWithOAuthClientID uses the explicit validated ID during an agent update.
+func (s *inboundClientService) CreateInboundClientWithOAuthClientID(ctx context.Context,
+	client *inboundmodel.InboundClient, oauthProfile *providers.OAuthProfile,
+	hasClientSecret bool, oauthClientID string) error {
+	if oauthClientID == "" {
+		return ErrOAuthCertificateRequiresClientID
+	}
+	return s.createInboundClient(ctx, client, oauthProfile, hasClientSecret, oauthClientID)
+}
+
+func (s *inboundClientService) createInboundClient(ctx context.Context, client *inboundmodel.InboundClient,
+	oauthProfile *providers.OAuthProfile, hasClientSecret bool, oauthClientID string) error {
 	if client == nil {
 		return fmt.Errorf("inbound client is required")
 	}
@@ -163,7 +183,9 @@ func (s *inboundClientService) CreateInboundClient(ctx context.Context, client *
 	pruneScopeClaims(oauthProfile, scopeClaimPruneSet(seeded, client.AllowedUserTypes, validAttrs))
 	seedIDTokenUserAttributes(oauthProfile, validAttrs)
 	applyInboundDefaults(client, oauthProfile)
-	oauthClientID := s.resolveClientID(ctx, client.ID)
+	if oauthClientID == "" {
+		oauthClientID = s.resolveClientID(ctx, client.ID)
+	}
 	if err := validateOAuthCertificateClientID(oauthProfile, oauthClientID); err != nil {
 		return err
 	}
@@ -400,6 +422,22 @@ func (s *inboundClientService) DeleteInboundClient(ctx context.Context, entityID
 	}
 	// Capture OAuth client_id before the caller deletes the entity itself.
 	oauthClientID := s.resolveClientID(ctx, entityID)
+	return s.deleteInboundClient(ctx, entityID, oauthClientID)
+}
+
+// DeleteInboundClientWithOAuthClientID uses the exact ID used upon initial profile creation.
+func (s *inboundClientService) DeleteInboundClientWithOAuthClientID(ctx context.Context,
+	entityID, oauthClientID string) error {
+	if s.store.IsDeclarative(ctx, entityID) {
+		return ErrCannotModifyDeclarative
+	}
+	if oauthClientID == "" {
+		return ErrOAuthCertificateRequiresClientID
+	}
+	return s.deleteInboundClient(ctx, entityID, oauthClientID)
+}
+
+func (s *inboundClientService) deleteInboundClient(ctx context.Context, entityID, oauthClientID string) error {
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
 		if err := s.store.DeleteInboundClient(txCtx, entityID); err != nil {
 			return err
