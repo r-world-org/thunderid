@@ -156,6 +156,25 @@ class V101SQLiteMigrationTest(unittest.TestCase):
             "ou-default",
         )
 
+    def test_refuses_multiple_ous_even_when_default_is_selected(self) -> None:
+        db = sqlite3.connect(self.sources["entitydb"])
+        db.execute(
+            "INSERT INTO ORGANIZATION_UNIT VALUES ('d','ou-second','ou-default','second','Second',NULL,NULL,'t0','t0')"
+        )
+        db.commit()
+        db.close()
+        args = Namespace(
+            output_dir=str(self.root / "migrated-multi-ou"),
+            schema_dir=str(self.schema_dir),
+            configdb=str(self.sources["configdb"]),
+            entitydb=str(self.sources["entitydb"]),
+            runtime_persistent=str(self.sources["runtime_persistent"]),
+            runtime_transient=str(self.sources["runtime_transient"]),
+            default_ou_id="ou-default",
+        )
+        with self.assertRaisesRegex(RuntimeError, "exactly one source OU"):
+            MIGRATOR.migrate(args)
+
     def test_refuses_missing_session_participant_tfid(self) -> None:
         db = sqlite3.connect(self.sources["runtime_persistent"])
         db.execute("UPDATE SSO_SESSION_PARTICIPANT SET TFID = NULL")
