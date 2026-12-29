@@ -1,4 +1,4 @@
-name: PLN-87 post-merge isolated diagnostics
+name: PLN-87 isolated domutils compatibility qualification
 on:
   push:
     branches: ['diagnostic/pln87-native-postmerge-90c76e44']
@@ -6,48 +6,22 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE_SHA: d8990fdf43e527f3199b20fb475390c2ea564911
-  GOFLAGS: -mod=readonly
+  SOURCE_SHA: 6a546871743a586341f478c71b0e0853288c3328
 jobs:
-  native-regression:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: d8990fdf43e527f3199b20fb475390c2ea564911
-          persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-      - uses: ./.github/actions/setup-go
-      - name: Check native formatting and generated mocks
-        id: format
-        run: |
-          set -euo pipefail
-          gofmt -w backend/internal/agent/service.go backend/internal/agent/service_test.go backend/internal/inboundclient/service.go backend/internal/inboundclient/service_test.go
-          make install-mockery
-          make mockery
-          git diff --no-ext-diff -- backend/internal/agent backend/internal/inboundclient backend/tests/mocks/inboundclientmock
-          git diff --exit-code -- backend/internal/agent backend/internal/inboundclient backend/tests/mocks/inboundclientmock
-      - name: Run isolated backend regression (not release gate)
-        if: ${{ !cancelled() }}
-        working-directory: backend
-        run: go test -count=1 -v ./internal/agent ./internal/inboundclient
   dependency-compatibility:
-    env:
-      SOURCE_SHA: 9776d10f9fed725c1443890717b41b65f8e06992
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 9776d10f9fed725c1443890717b41b65f8e06992
+          ref: 6a546871743a586341f478c71b0e0853288c3328
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: ./.github/actions/setup-pnpm
         with:
           node-version: '24'
           cache-store: 'false'
-      - name: Resolve patched versions in isolated checkout without audit exceptions
+      - name: Resolve safe version, restore deprecated type guards with native pnpm patch
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -59,18 +33,63 @@ jobs:
           p.write_text(s)
           PY
           pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          patchdir="$RUNNER_TEMP/pln87-domutils-4.1.2"
+          pnpm patch domutils@4.1.2 --edit-dir "$patchdir"
+          python3 - "$patchdir" <<'PY'
+          from pathlib import Path
+          import json, sys
+          root = Path(sys.argv[1])
+          pkg = json.loads((root / "package.json").read_text())
+          assert pkg["name"] == "domutils" and pkg["version"] == "4.1.2"
+          # v3.2.2 src/index.ts exported these deprecated predicates; v4 removes them.
+          # Re-export the same guards from the installed domhandler. No algorithm/security
+          # changes, dependency downgrade, or audit ignore entries.
+          export = 'export { isTag, isCDATA, isText, isComment, isDocument, hasChildren } from "domhandler";\n'
+          for rel in ("src/index.ts", "dist/index.js", "dist/index.d.ts"):
+              f = root / rel
+              value = f.read_text()
+              assert 'from "./traversal.js"' in value and "isTag" not in value, rel
+              marker = "//# sourceMappingURL="
+              if marker in value:
+                  value = value.replace(marker, export + marker, 1)
+              else:
+                  value = value.rstrip("\n") + "\n" + export
+              f.write_text(value)
+          PY
+          pnpm patch-commit "$patchdir"
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          git diff -- pnpm-workspace.yaml
+          git status --short
+          test -f patches/domutils@4.1.2.patch
+          cat patches/domutils@4.1.2.patch
           pnpm audit --ignore-registry-errors --audit-level=high
       - name: Archive exact proposed dependency files (not adopted)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pln87-isolated-patched-lockfile
+          name: pln87-domutils-compatible-lockfile
           path: |
             pnpm-workspace.yaml
             pnpm-lock.yaml
+            patches/domutils@4.1.2.patch
           if-no-files-found: error
-      - name: Verify frozen install and affected build paths
+      - name: Verify frozen install and actual Cheerio selector
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile
+          node <<'JS'
+          const { createRequire } = require('node:module');
+          const assert = require('node:assert/strict');
+          const path = require('node:path');
+          const docsRequire = createRequire(path.resolve('docs/package.json'));
+          const pluginRequire = createRequire(docsRequire.resolve('@docusaurus/plugin-content-blog'));
+          const cheerio = pluginRequire('cheerio');
+          const $ = cheerio.load('<article><p class="target">proof</p><p>second</p></article>');
+          assert.equal($('article > p.target:first-child').text(), 'proof');
+          assert.equal($('article > p').length, 2);
+          console.log('Native Docusaurus blog Cheerio selector PASS');
+          JS
+      - name: Verify affected frontend and documentation build paths
+        run: |
+          set -euo pipefail
           pnpm --dir frontend build:packages
           pnpm --dir docs build
