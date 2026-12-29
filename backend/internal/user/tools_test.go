@@ -117,9 +117,10 @@ func (s *UserToolsTestSuite) TestRegisterMCPTools() {
 		s.NotContains(t.Description, "--", t.Name)
 		s.False(*t.Annotations.OpenWorldHint, t.Name)
 	}
-	s.Len(tools, 4)
+	s.Len(tools, 5)
 	s.True(tools["list_users"].Annotations.ReadOnlyHint)
 	s.True(tools["get_user"].Annotations.ReadOnlyHint)
+	s.True(tools["get_current_identity"].Annotations.ReadOnlyHint)
 	s.True(*tools["update_user"].Annotations.DestructiveHint)
 	s.False(*tools["create_user"].Annotations.DestructiveHint)
 }
@@ -133,7 +134,7 @@ func (s *UserToolsTestSuite) TestRegisterMCPTools_WithoutCreate() {
 	for _, t := range result.Tools {
 		names = append(names, t.Name)
 	}
-	s.ElementsMatch([]string{"list_users", "get_user", "update_user"}, names)
+	s.ElementsMatch([]string{"list_users", "get_user", "get_current_identity", "update_user"}, names)
 }
 
 func (s *UserToolsTestSuite) TestListUsers() {
@@ -182,6 +183,25 @@ func (s *UserToolsTestSuite) TestListUsers() {
 			"ouId": "ou-1"})), "can't be combined")
 		s.Contains(s.errorText(s.call("list_users", map[string]any{"attribute": "email", "value": "a",
 			"projectId": "project-1"})), "projectId can't be combined")
+	})
+}
+
+func (s *UserToolsTestSuite) TestGetCurrentIdentity() {
+	s.Run("uses the authenticated subject and never returns credentials", func() {
+		ctx := security.WithRecordedCaller(context.Background(), toolUserID, "ou-1", []string{"system"})
+		s.users.On("GetUser", mock.Anything, toolUserID, true).
+			Return(alice(), (*tidcommon.ServiceError)(nil)).Once()
+		result, err := s.session.CallTool(ctx, &mcp.CallToolParams{Name: "get_current_identity", Arguments: map[string]any{}})
+		s.Require().NoError(err)
+		var out userMCPDetails
+		s.structured(result, &out)
+		s.Equal(toolUserID, out.ID)
+		s.Equal("Alice", out.Name)
+		s.NotContains(out.Attributes, "password")
+	})
+
+	s.Run("refuses when no authenticated subject is present", func() {
+		s.Contains(s.errorText(s.call("get_current_identity", map[string]any{})), "no authenticated user identity")
 	})
 }
 
