@@ -13,7 +13,7 @@ image:
 
 planes:
   dp:
-    publicUrl: "https://<existing-dp-issuer-origin>"
+    publicUrl: "https://auth.rnow.online"
     service:
       name: thunder-service
       port: 8090
