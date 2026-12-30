@@ -1,14 +1,17 @@
-{{- $full := include "thunderid-quickstart.fullname" . -}}
-{{- if not .Values.planes.dp.database.existingClaim }}
+{{- $dpdb := include "thunderid-quickstart.dpDatabaseClaim" . -}}
+{{- if and (not .Values.planes.dp.database.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dpdb)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "thunderid-quickstart.dpDatabaseClaim" . }}
+  name: {{ $dpdb }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "thunderid-quickstart.labels" . | nindent 4 }}
     app.kubernetes.io/component: dp-database
   annotations:
+    helm.sh/hook: pre-install
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
@@ -20,16 +23,20 @@ spec:
       storage: {{ .Values.planes.dp.database.size }}
 ---
 {{- end }}
-{{- if not .Values.planes.cp.database.existingClaim }}
+{{- $cpdb := include "thunderid-quickstart.cpDatabaseClaim" . -}}
+{{- if and (not .Values.planes.cp.database.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $cpdb)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "thunderid-quickstart.cpDatabaseClaim" . }}
+  name: {{ $cpdb }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "thunderid-quickstart.labels" . | nindent 4 }}
     app.kubernetes.io/component: cp-database
   annotations:
+    helm.sh/hook: pre-install
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
@@ -41,16 +48,20 @@ spec:
       storage: {{ .Values.planes.cp.database.size }}
 ---
 {{- end }}
-{{- if not .Values.planes.dp.certs.existingClaim }}
+{{- $dpcerts := include "thunderid-quickstart.dpCertsClaim" . -}}
+{{- if and (not .Values.planes.dp.certs.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dpcerts)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "thunderid-quickstart.dpCertsClaim" . }}
+  name: {{ $dpcerts }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "thunderid-quickstart.labels" . | nindent 4 }}
     app.kubernetes.io/component: dp-certs
   annotations:
+    helm.sh/hook: pre-install
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
@@ -62,16 +73,20 @@ spec:
       storage: {{ .Values.planes.dp.certs.size }}
 ---
 {{- end }}
-{{- if not .Values.planes.cp.certs.existingClaim }}
+{{- $cpcerts := include "thunderid-quickstart.cpCertsClaim" . -}}
+{{- if and (not .Values.planes.cp.certs.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $cpcerts)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "thunderid-quickstart.cpCertsClaim" . }}
+  name: {{ $cpcerts }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "thunderid-quickstart.labels" . | nindent 4 }}
     app.kubernetes.io/component: cp-certs
   annotations:
+    helm.sh/hook: pre-install
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
@@ -83,16 +98,20 @@ spec:
       storage: {{ .Values.planes.cp.certs.size }}
 ---
 {{- end }}
-{{- if not .Values.planes.dp.secrets.existingClaim }}
+{{- $dpsecrets := include "thunderid-quickstart.dpSecretsClaim" . -}}
+{{- if and (not .Values.planes.dp.secrets.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dpsecrets)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "thunderid-quickstart.dpSecretsClaim" . }}
+  name: {{ $dpsecrets }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "thunderid-quickstart.labels" . | nindent 4 }}
     app.kubernetes.io/component: dp-secrets
   annotations:
+    helm.sh/hook: pre-install
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
     helm.sh/resource-policy: keep
 spec:
   accessModes: ["ReadWriteOnce"]
