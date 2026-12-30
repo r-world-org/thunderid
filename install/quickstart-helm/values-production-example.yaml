@@ -3,6 +3,9 @@
 fullnameOverride: thunder
 replicaCount: 1
 
+persistence:
+  requirePrepopulated: true
+
 image:
   repository: ghcr.io/r-world-org/thunderid
   digest: "sha256:<approved-combined-quickstart-image-digest>"
