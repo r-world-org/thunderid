@@ -50,7 +50,9 @@ The Quickstart setup marker must live on persistent storage. The recommended mar
 - Keep the existing DP Service name and port 8090 so current OAuth, JWKS and DP routes do not move.
 - Add a separate CP ClusterIP Service on 8095 for the native management APIs and MCP.
 - Preserve the existing PLN-87 Envoy sidecar and the `thunder-pln87-private-tls` Service on 8443 without changing its selectors or mount names.
-- The Owner Agentgateway route may move to CP 8095 only after the exact existing Owner token has passed isolated issuer, audience, signature, authorization and native MCP tests.
+- Preserve the existing PLN-87 Owner MCP route at /mac-owner/mcp to r-pln87-central-pep. That route is a separate Mac Owner PEP/native-provider flow, not ThunderID's native CP MCP endpoint.
+- Create a separate private ThunderID CP management-MCP route targeting CP 8095, with the exact existing Owner subject/client, issuer, audience and read-only UserView/RoleView/GroupView permissions. Validate it in isolation before any client adoption.
+- Never repoint or replace the existing PLN-87 Owner PEP route as part of ThunderID CP adoption.
 - Existing DP and PLN-87 routes must remain unchanged.
 
 ## Rollout and rollback
