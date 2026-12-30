@@ -1,0 +1,44 @@
+name: Quickstart Helm Chart Validation
+
+on:
+  pull_request:
+    paths:
+      - 'install/quickstart-helm/**'
+      - 'quickstart/setup.sh'
+      - 'quickstart/start.sh'
+      - 'quickstart/bootstrap.sh'
+      - 'quickstart/tests/**'
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  quickstart-helm:
+    name: Quickstart Helm and lifecycle tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pinned Helm
+        env:
+          HELM_VERSION: v3.22.0
+        run: |
+          set -euo pipefail
+          curl -fsSLo /tmp/helm.tar.gz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          curl -fsSLo /tmp/helm.tar.gz.sha256sum "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz.sha256sum"
+          (cd /tmp && sha256sum -c helm.tar.gz.sha256sum)
+          tar -xzf /tmp/helm.tar.gz -C /tmp
+          sudo install /tmp/linux-amd64/helm /usr/local/bin/helm
+          helm version --short
+
+      - name: Validate chart, install/upgrade rendering and sidecar contract
+        run: bash install/quickstart-helm/tests/test-render.sh
+
+      - name: Validate Quickstart key and persistent setup lifecycle
+        run: |
+          bash -n quickstart/setup.sh quickstart/start.sh quickstart/bootstrap.sh
+          bash quickstart/tests/test_bootstrap_key.sh
+          bash quickstart/tests/test_setup_marker.sh
