@@ -53,6 +53,7 @@ Before a production rollout, render against the exact current release values and
 - Deployment name thunder-deployment and labels selected by the existing services;
 - DP Service thunder-service:8090;
 - PLN-87 Envoy sidecar, its three volume mounts, and thunder-pln87-private-tls:8443;
+- existing OpenChoreo Control application and Backstage OIDC declarative-resource Secret mounts on the DP application resources path;
 - the existing DP database/certs/secrets PVCs or their approved migrated target claims;
 - no unapproved changes to the DP issuer, Owner OAuth client, scopes, or current routes.
 
