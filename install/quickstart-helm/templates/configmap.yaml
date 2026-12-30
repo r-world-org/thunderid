@@ -12,6 +12,10 @@ kind: ConfigMap
 metadata:
   name: {{ include "thunderid-quickstart.fullname" . }}-deployment-config
   namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
   labels:
     {{- include "thunderid-quickstart.labels" . | nindent 4 }}
 data:
