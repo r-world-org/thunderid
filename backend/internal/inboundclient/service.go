@@ -439,6 +439,12 @@ func (s *inboundClientService) DeleteInboundClientWithOAuthClientID(ctx context.
 
 func (s *inboundClientService) deleteInboundClient(ctx context.Context, entityID, oauthClientID string) error {
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		// The OAuth profile is keyed by (entityID, deploymentID), independently of the
+		// inbound-client row. Remove it in the same transaction so deleting and later
+		// re-importing an application with the same entity ID cannot hit the unique key.
+		if err := s.store.DeleteOAuthProfile(txCtx, entityID); err != nil {
+			return err
+		}
 		if err := s.store.DeleteInboundClient(txCtx, entityID); err != nil {
 			return err
 		}

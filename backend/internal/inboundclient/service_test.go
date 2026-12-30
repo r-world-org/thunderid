@@ -369,6 +369,7 @@ func (suite *InboundClientServiceTestSuite) TestDelegatesPlainReads() {
 func (suite *InboundClientServiceTestSuite) TestDeleteInboundClient() {
 	store := newInboundClientStoreInterfaceMock(suite.T())
 	store.EXPECT().IsDeclarative(mock.Anything, "p1").Return(false)
+	store.EXPECT().DeleteOAuthProfile(mock.Anything, "p1").Return(nil)
 	store.EXPECT().DeleteInboundClient(mock.Anything, "p1").Return(nil)
 
 	svc := newServiceForTest(store)
