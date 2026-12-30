@@ -24,6 +24,7 @@ A v1.0.1 deployment's existing Config and Entity databases are migrated into **b
 - derives each Role Assignment's Assignment OU from the actual assignee Entity or Group;
 - moves legacy Entity.STATE into Runtime Persistent ENTITY_RUNTIME_DATA;
 - converts SSO_SESSION and SSO_SESSION_PARTICIPANT into SESSION and SESSION_PARTICIPANT;
+- preserves each participant TFID; the v1.0.1 participant schema has no per-participant OU column, so the new OU_ID is left empty rather than guessed or widened;
 - refuses participants with missing TFID and refuses enabled legacy trusted-issuer flags that have no explicit v2 mapping;
 - runs SQLite quick_check and foreign_key_check on all outputs and writes a count/hash report.
 
