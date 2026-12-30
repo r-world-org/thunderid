@@ -39,7 +39,7 @@ The Quickstart setup marker must live on persistent storage. The recommended mar
 ## Deployment configuration and gateway key
 
 - Mount DP and CP `deployment.yaml` from a ConfigMap built from the Quickstart package's deployment templates.
-- Set the DP public URL to the existing production issuer origin; set CP's trusted issuer/JWKS to that exact DP origin and its audience to the existing Owner resource audience.
+- Set the DP public URL to the existing production issuer origin; set CP's trusted issuer/JWKS to that exact DP origin. The CP native MCP resource audience is the CP public origin plus /mcp; the CP trusted-issuer audience remains the CP public origin for REST requests.
 - Generate the CP-to-DP management key in ESO or another Secret Manager. Inject it only into the setup Job as `QUICKSTART_GATEWAY_KEY`.
 - Render its SHA-256 digest into DP `deployment.yaml` as `server.security.management_api_key_hash`.
 - Set `QUICKSTART_GATEWAY_KEY_HASH` and `QUICKSTART_CONFIG_READONLY=true`; bootstrap verifies the Secret/hash pair and never rewrites a read-only ConfigMap.
