@@ -1,3 +1,6 @@
+{{- if ne (int .Values.replicaCount) 1 -}}
+{{- fail "replicaCount must be 1: the Quickstart image runs DP and CP together with local SQLite databases" -}}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -93,6 +96,7 @@ spec:
               mountPath: /opt/thunderid-quickstart/cp/database
             - name: dp-certs
               mountPath: /opt/thunderid-quickstart/dp/config/certs
+              readOnly: true
             - name: cp-certs
               mountPath: /opt/thunderid-quickstart/cp/config/certs
               readOnly: true
