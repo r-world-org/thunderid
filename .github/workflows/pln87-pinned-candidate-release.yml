@@ -4,13 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact reviewed 1.0.x commit SHA to build
+        description: Exact reviewed ThunderID source commit SHA to build
         required: true
         type: string
       image_tag:
         description: Candidate tag matching version.txt and source SHA (never latest)
         required: true
         type: string
+      distribution:
+        description: Existing 1.0.x server or official combined CP/DP Quickstart
+        required: true
+        type: choice
+        default: legacy
+        options:
+          - legacy
+          - quickstart
 
 permissions:
   contents: read
@@ -23,6 +31,7 @@ env:
   IMAGE: ghcr.io/r-world-org/thunderid
   SOURCE_SHA: ${{ inputs.source_sha }}
   IMAGE_TAG: ${{ inputs.image_tag }}
+  DISTRIBUTION: ${{ inputs.distribution || 'legacy' }}
 
 jobs:
   build:
@@ -52,7 +61,11 @@ jobs:
           set -euo pipefail
           test "$GITHUB_WORKFLOW_REF" = "r-world-org/thunderid/.github/workflows/pln87-pinned-candidate-release.yml@refs/heads/main"
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$IMAGE_TAG" =~ ^1\.0\.[0-9]+-pln87\.[0-9a-f]{8}$ ]]
+          case "$DISTRIBUTION" in
+            legacy) [[ "$IMAGE_TAG" =~ ^1\.0\.[0-9]+-pln87\.[0-9a-f]{8}$ ]] ;;
+            quickstart) [[ "$IMAGE_TAG" =~ ^2\.[0-9]+\.[0-9]+-m[0-9]+-pln39\.[0-9a-f]{8}$ ]] ;;
+            *) exit 1 ;;
+          esac
           test "$(uname -m)" = "$NATIVE_ARCH"
 
       - name: Checkout exact reviewed source
@@ -62,14 +75,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify source belongs to 1.0.x and tag matches source version
+      - name: Verify approved source lineage and tag matches source version
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          git fetch --no-tags origin 1.0.x
-          git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
           version="$(tr -d '[:space:]' < version.txt)"
-          test "$IMAGE_TAG" = "${version#v}-pln87.${SOURCE_SHA:0:8}"
+          case "$DISTRIBUTION" in
+            legacy)
+              git fetch --no-tags origin 1.0.x
+              git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+              test "$IMAGE_TAG" = "${version#v}-pln87.${SOURCE_SHA:0:8}"
+              ;;
+            quickstart)
+              git fetch --no-tags origin main
+              git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+              test "$IMAGE_TAG" = "${version#v}-pln39.${SOURCE_SHA:0:8}"
+              # Reuse the merged native migration, official combined Helm chart and identity tool.
+              for required in ce987773cafd85081800f6662d08a499889bd691 26a75313b9ed6a37d7665b29525954be48dcb564 924893d95ef8882faaf632e595bfeea0d6a93626; do
+                git merge-base --is-ancestor "$required" "$SOURCE_SHA"
+              done
+              test -f backend/cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml
+              test -f .github/docker/Dockerfile.release.quickstart
+              test -f install/quickstart-helm/Chart.yaml
+              test -f backend/scripts/test_upgrade_v101_sqlite_cpdp.py
+              ;;
+            *) exit 1 ;;
+          esac
           rc=0
           git ls-remote --exit-code --tags origin "refs/tags/v$IMAGE_TAG" || rc=$?
           test "$rc" -eq 2
@@ -84,10 +115,19 @@ jobs:
       - name: Set up Go from the pinned source
         uses: ./.github/actions/setup-go
 
+      - name: Resolve exact reviewed source pnpm version
+        id: pnpm-version
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("package.json"))["devEngines"]["packageManager"]["version"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$DISTRIBUTION" == legacy ]]; then test "$version" = 11.21.0; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Set up source-pinned pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
         with:
-          version: 11.21.0
+          version: ${{ steps.pnpm-version.outputs.version }}
           run_install: false
 
       - name: Set up Node
@@ -97,7 +137,16 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Compile frontend and native backend and package server distribution
+      - name: Qualify native CP permission, identity and migration contracts
+        if: inputs.distribution == 'quickstart'
+        run: |
+          set -euo pipefail
+          (cd backend && go test -count=1 ./internal/system/security ./internal/user ./internal/group ./internal/role ./cmd/cpserver/...)
+          python3 backend/scripts/test_upgrade_v101_sqlite_cpdp.py
+          bash quickstart/tests/test_bootstrap_key.sh
+          bash quickstart/tests/test_setup_marker.sh
+
+      - name: Compile frontend and native backend and package exact distribution
         env:
           ARCH: ${{ matrix.arch }}
           CI: 'true'
@@ -107,7 +156,11 @@ jobs:
           test "$(go env GOHOSTARCH)" = "$ARCH"
           test "$(pnpm --version)" = "$(node -p 'require("./package.json").devEngines.packageManager.version')"
           ./build.sh build_frontend
-          ./build.sh build_backend linux "$ARCH"
+          if [[ "$DISTRIBUTION" == quickstart ]]; then
+            ./build.sh build_quickstart linux "$ARCH"
+          else
+            ./build.sh build_backend linux "$ARCH"
+          fi
           version="$(tr -d '[:space:]' < version.txt)"
           suffix=arm64
           if [[ "$ARCH" == amd64 ]]; then suffix=x64; fi
@@ -117,18 +170,21 @@ jobs:
           cp "target/dist/$archive" "$RUNNER_TEMP/distribution/"
           cd "$RUNNER_TEMP/distribution"
           sha256sum "$archive" > SHA256SUMS
-          python3 - "$archive" "$ARCH" <<'PY'
+          python3 - "$archive" "$ARCH" "$DISTRIBUTION" <<'PY'
           import sys, zipfile, struct
           with zipfile.ZipFile(sys.argv[1]) as z:
-              candidates = [p for p in z.namelist() if p.endswith('/thunderid')]
-              assert len(candidates) == 1, candidates
-              with z.open(candidates[0]) as binary:
-                  header = binary.read(20)
-              assert header[:5] == b'\x7fELF\x02' and header[5] == 1
-              assert struct.unpack_from('<H', header, 18)[0] == {'amd64': 62, 'arm64': 183}[sys.argv[2]]
+              suffixes = ('/dp/thunderid', '/cp/thunderid-cp') if sys.argv[3] == 'quickstart' else ('/thunderid',)
+              for suffix in suffixes:
+                  candidates = [p for p in z.namelist() if p.endswith(suffix)]
+                  assert len(candidates) == 1, candidates
+                  with z.open(candidates[0]) as binary:
+                      header = binary.read(20)
+                  assert header[:5] == b'\x7fELF\x02' and header[5] == 1
+                  assert struct.unpack_from('<H', header, 18)[0] == {'amd64': 62, 'arm64': 183}[sys.argv[2]]
           PY
           printf '%s\n' "$SOURCE_SHA" > source-sha.txt
           printf '%s\n' "$ARCH" > architecture.txt
+          printf '%s\n' "$DISTRIBUTION" > distribution.txt
           printf '%s\n' "$GITHUB_RUN_ID" > run-id.txt
 
       - name: Archive verified native ARC distribution
@@ -185,9 +241,13 @@ jobs:
           test "$(cat source-sha.txt)" = "$SOURCE_SHA"
           test "$(cat architecture.txt)" = "$ARCH"
           test "$(cat run-id.txt)" = "$GITHUB_RUN_ID"
+          test "$(cat distribution.txt)" = "$DISTRIBUTION"
           sha256sum --strict -c SHA256SUMS
           mkdir -p "$RUNNER_TEMP/docker-context"
           cp thunderid-*-linux-*.zip "$RUNNER_TEMP/docker-context/"
+          if [[ "$DISTRIBUTION" == quickstart ]]; then
+            cp "$GITHUB_WORKSPACE/.github/docker/quickstart-entrypoint.sh" "$RUNNER_TEMP/docker-context/"
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e
@@ -204,7 +264,7 @@ jobs:
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
           context: ${{ runner.temp }}/docker-context
-          file: .github/docker/Dockerfile.release
+          file: ${{ inputs.distribution == 'quickstart' && '.github/docker/Dockerfile.release.quickstart' || '.github/docker/Dockerfile.release' }}
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=ghcr.io/r-world-org/thunderid,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.revision=${{ inputs.source_sha }}
@@ -221,8 +281,8 @@ jobs:
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           mkdir -p "$RUNNER_TEMP/receipt"
           jq -n --arg arch "$ARCH" --arg digest "$DIGEST" --arg source "$SOURCE_SHA" \
-            --arg tag "$IMAGE_TAG" --arg run "$GITHUB_RUN_ID" \
-            '{architecture:$arch,digest:$digest,source_sha:$source,image_tag:$tag,run_id:$run}' \
+            --arg tag "$IMAGE_TAG" --arg run "$GITHUB_RUN_ID" --arg distribution "$DISTRIBUTION" \
+            '{architecture:$arch,digest:$digest,source_sha:$source,image_tag:$tag,run_id:$run,distribution:$distribution}' \
             > "$RUNNER_TEMP/receipt/$ARCH.json"
 
       - name: Archive architecture digest
@@ -267,8 +327,8 @@ jobs:
           cd "$RUNNER_TEMP/receipt"
           test "$(find . -maxdepth 1 -name '*.json' | wc -l)" -eq 2
           for arch in amd64 arm64; do
-            jq -e --arg arch "$arch" --arg sha "$SOURCE_SHA" --arg tag "$IMAGE_TAG" --arg run "$GITHUB_RUN_ID" \
-              '.architecture == $arch and .source_sha == $sha and .image_tag == $tag and .run_id == $run and
+            jq -e --arg arch "$arch" --arg sha "$SOURCE_SHA" --arg tag "$IMAGE_TAG" --arg run "$GITHUB_RUN_ID" --arg distribution "$DISTRIBUTION" \
+              '.architecture == $arch and .source_sha == $sha and .image_tag == $tag and .run_id == $run and .distribution == $distribution and
                (.digest | test("^sha256:[0-9a-f]{64}$"))' "$arch.json" >/dev/null
             digest="$(jq -er .digest "$arch.json")"
             docker buildx imagetools inspect --raw "$IMAGE@$digest" > "$arch-index.json"
@@ -316,8 +376,8 @@ jobs:
           docker buildx imagetools inspect --raw "$IMAGE@$digest" > manifest-by-digest.json
           cmp manifest.json manifest-by-digest.json
           jq -n --arg image "$IMAGE" --arg tag "$IMAGE_TAG" --arg source "$SOURCE_SHA" \
-            --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-            '{image:$image,image_tag:$tag,source_sha:$source,digest:$digest,run_id:$run}' > build-metadata.json
+            --arg digest "$digest" --arg run "$GITHUB_RUN_ID" --arg distribution "$DISTRIBUTION" \
+            '{image:$image,image_tag:$tag,source_sha:$source,digest:$digest,run_id:$run,distribution:$distribution}' > build-metadata.json
           printf 'Candidate: %s@%s\nSource: %s\n' "$IMAGE" "$digest" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Archive verified manifest and digest evidence
