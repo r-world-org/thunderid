@@ -109,6 +109,7 @@ extraVolumes:
 
 extraServices:
   - name: thunder-pln87-private-tls
+    create: false # Existing Service remains managed by the current platform/GitOps owner.
     selector:
       rworld.io/pln87-private-issuer: "true"
     ports:
