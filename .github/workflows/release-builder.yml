@@ -4,6 +4,7 @@
 #   Go: go 1.x
 
 name: 🚀 Release Builder
+# PLN-83: source_ref pins every release job to the same qualified branch.
 
 on:
   # schedule:
