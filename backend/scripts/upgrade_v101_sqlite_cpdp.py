@@ -5,8 +5,9 @@
 
 The source files are opened read-only and copied with SQLite's online backup API.
 The script never updates the source databases. It writes four migrated Data Plane
-DBs into a new, empty output directory. A fresh Control Plane database is created
-separately by setup-cp.sh; it must not be populated by copying the v1.0.1 runtime DBs.
+DBs into a new, empty output directory. The Control Plane receives matching config
+and entity seeds plus a fresh native runtime_persistent schema containing only migrated
+entity account state, never copied Data Plane sessions or transient runtime data.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path
+from contextlib import closing
 from typing import Any
 
 DB_NAMES = ("configdb", "entitydb", "runtime_persistent", "runtime_transient")
@@ -324,7 +326,7 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
         dp_dir.mkdir(mode=0o700)
         cp_dir.mkdir(mode=0o700)
         dp_paths = {name: dp_dir / f"{name}.db" for name in DB_NAMES}
-        cp_paths = {"configdb": cp_dir / "configdb.db", "entitydb": cp_dir / "entitydb.db"}
+        cp_paths = {name: cp_dir / f"{name}.db" for name in ("configdb", "entitydb", "runtime_persistent")}
         new = {name: sqlite3.connect(dp_paths[name]) for name in DB_NAMES}
         try:
             ou_id = default_ou_id(old["entitydb"], args.default_ou_id)
@@ -391,7 +393,7 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
 
             # CP and DP must start with the same identity/configuration records so a user
             # authenticated by DP can be resolved by native CP user/group/role services.
-            # Runtime Persistent/Transient remain DP-only.
+            # Sessions and transient runtime remain DP-only; CP needs native entity account state.
             cp_counts: dict[str, Any] = {}
             for name in ("configdb", "entitydb"):
                 online_backup(dp_paths[name], cp_paths[name])
@@ -409,6 +411,22 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
                 finally:
                     cp_db.close()
 
+            # Native CP user resolution reads ENTITY_RUNTIME_DATA during bootstrap.
+            # Initialize its own runtime schema; never clone DP session/revocation state.
+            with closing(sqlite3.connect(cp_paths["runtime_persistent"])) as cp_runtime:
+                cp_runtime.executescript((schema_dir / "runtime_persistent" / "sqlite.sql").read_text(encoding="utf-8"))
+                migrate_entity_runtime_data(old["entitydb"], cp_runtime)
+                cp_runtime.commit()
+                if cp_runtime.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                    fail("CP runtime_persistent quick_check failed")
+                if cp_runtime.execute("PRAGMA foreign_key_check").fetchall():
+                    fail("CP runtime_persistent foreign_key_check failed")
+                ordered_state = 'SELECT * FROM ENTITY_RUNTIME_DATA ORDER BY DEPLOYMENT_ID, ENTITY_ID'
+                if cp_runtime.execute(ordered_state).fetchall() != new["runtime_persistent"].execute(ordered_state).fetchall():
+                    fail("CP entity runtime state differs from DP migrated state")
+                cp_counts["runtime_persistent"] = {table: row_count(cp_runtime, table) for table in tables(cp_runtime)}
+                if any(count != 0 for table, count in cp_counts["runtime_persistent"].items() if table != "ENTITY_RUNTIME_DATA"):
+                    fail("CP runtime seed contains non-entity runtime records")
             for path in dp_paths.values():
                 os.chmod(path, 0o600)
             for path in cp_paths.values():
@@ -428,9 +446,9 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
                 "notes": [
                     "Source DBs were opened read-only and snapshotted with SQLite online backup API.",
                     "Config and Entity DBs are copied to both CP and DP so authenticated DP subjects, groups and roles resolve on CP.",
-                    "Runtime Persistent and Runtime Transient are DP-only; CP does not receive old runtime DBs.",
+                    "CP has a fresh runtime_persistent schema containing only migrated entity account state; sessions and transient runtime remain DP-only.",
                     "CP setup/bootstrap must add the CP gateway/version resources after the identity/config seed is restored.",
-                    "All old entity STATE values are moved to DP runtime_persistent.ENTITY_RUNTIME_DATA.",
+                    "All old entity STATE values are preserved in DP and CP runtime_persistent.ENTITY_RUNTIME_DATA.",
                     "All v1.0.1 SSO sessions are converted to DP SESSION records.",
             "Legacy SSO_SESSION_PARTICIPANT has no per-participant OU column; migrated OU_ID stays empty rather than inferring or widening an organization scope.",
                     "This migration does not deploy services, alter Helm, or change OAuth/authorization policy.",
