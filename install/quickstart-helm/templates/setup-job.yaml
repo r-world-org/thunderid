@@ -46,6 +46,10 @@ spec:
             - |
               mkdir -p /data
               if [ -z "$(find /data -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+                if [ "{{ .Values.persistence.requirePrepopulated }}" = "true" ]; then
+                  echo "DP database claim is empty but persistence.requirePrepopulated=true; refusing to seed default data." >&2
+                  exit 1
+                fi
                 echo "Seeding the empty DP database claim from this Quickstart image."
                 cp -a /opt/thunderid-quickstart/dp/database/. /data/
               else
@@ -62,6 +66,10 @@ spec:
             - |
               mkdir -p /data
               if [ -z "$(find /data -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+                if [ "{{ .Values.persistence.requirePrepopulated }}" = "true" ]; then
+                  echo "CP database claim is empty but persistence.requirePrepopulated=true; refusing to seed default data." >&2
+                  exit 1
+                fi
                 echo "Seeding the empty CP database claim from this Quickstart image."
                 cp -a /opt/thunderid-quickstart/cp/database/. /data/
               else
