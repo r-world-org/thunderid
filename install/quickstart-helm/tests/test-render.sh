@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Copyright 2026 The ThunderID Authors
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+sed \
+  -e 's#sha256:<approved-combined-quickstart-image-digest>#sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#' \
+  -e 's#<64-character-sha256-hex-of-the-same-secret>#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#' \
+  "$ROOT/values-production-example.yaml" > "$TMP/values.yaml"
+
+helm lint "$ROOT" -f "$TMP/values.yaml"
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" > "$TMP/rendered.yaml"
+
+grep -q 'name: thunder-deployment' "$TMP/rendered.yaml"
+grep -q 'name: thunder-service' "$TMP/rendered.yaml"
+grep -q 'name: thunder-cp-service' "$TMP/rendered.yaml"
+grep -q 'name: thunder-pln87-private-tls' "$TMP/rendered.yaml"
+grep -q 'containerPort: 8443' "$TMP/rendered.yaml"
+grep -q 'name: pln87-private-tls-config' "$TMP/rendered.yaml"
+grep -q 'name: pln87-private-tls-server' "$TMP/rendered.yaml"
+grep -q 'name: pln87-private-tls-client-ca' "$TMP/rendered.yaml"
+grep -q 'QUICKSTART_SETUP_MARKER' "$TMP/rendered.yaml"
+grep -q 'management_api_key_hash' "$TMP/rendered.yaml"
+
+if helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set replicaCount=2 > /dev/null 2>&1; then
+  echo "replicaCount=2 must fail for the SQLite Quickstart pair" >&2
+  exit 1
+fi
+
+echo "Quickstart Helm render assertions passed."
