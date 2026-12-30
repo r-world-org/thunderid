@@ -35,6 +35,7 @@ grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-c
 grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/backstage-oidc.yaml' "$TMP/rendered.yaml"
 grep -q 'QUICKSTART_SETUP_MARKER' "$TMP/rendered.yaml"
 grep -q 'management_api_key_hash' "$TMP/rendered.yaml"
+grep -q 'audience: "https://admin.example.test/mcp"' "$TMP/rendered.yaml"
 grep -q 'DP database claim is empty but persistence.requirePrepopulated=true' "$TMP/rendered.yaml"
 grep -q 'CP database claim is empty but persistence.requirePrepopulated=true' "$TMP/rendered.yaml"
 
