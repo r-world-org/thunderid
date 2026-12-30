@@ -20,7 +20,10 @@ grep -q "helm.sh/hook: pre-install,pre-upgrade" "$TMP/rendered-upgrade.yaml"
 grep -q 'name: thunder-deployment' "$TMP/rendered.yaml"
 grep -q 'name: thunder-service' "$TMP/rendered.yaml"
 grep -q 'name: thunder-cp-service' "$TMP/rendered.yaml"
-grep -q 'name: thunder-pln87-private-tls' "$TMP/rendered.yaml"
+if grep -q 'name: thunder-pln87-private-tls' "$TMP/rendered.yaml"; then
+  echo "the existing PLN-87 Service must remain externally managed" >&2
+  exit 1
+fi
 grep -q 'containerPort: 8443' "$TMP/rendered.yaml"
 grep -q 'name: pln87-private-tls-config' "$TMP/rendered.yaml"
 grep -q 'name: pln87-private-tls-server' "$TMP/rendered.yaml"
