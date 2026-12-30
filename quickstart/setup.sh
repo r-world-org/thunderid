@@ -23,6 +23,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 SETUP_MARKER="${QUICKSTART_SETUP_MARKER:-$SCRIPT_DIR/.quickstart-setup-done}"
 
+# Orchestrated installs set this flag so a retained PVC marker makes a Helm reinstall/upgrade
+# idempotent. Local Quickstart keeps its documented ability to rerun setup when this flag is unset.
+if [[ "${QUICKSTART_SKIP_SETUP_IF_MARKED:-false}" == "true" && -f "$SETUP_MARKER" ]]; then
+    echo "✅ Quickstart setup marker already exists; skipping one-time setup."
+    exit 0
+fi
+
 if [ ! -d "dp" ] || [ ! -d "cp" ]; then
     echo "❌ Expected a dp/ and a cp/ directory next to this script (this is meant to be run from"
     echo "   inside the unzipped quickstart distribution)."
