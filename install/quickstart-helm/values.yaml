@@ -1,0 +1,111 @@
+# Copyright 2026 The ThunderID Authors
+# SPDX-License-Identifier: Apache-2.0
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/r-world-org/thunderid
+  # Pin an immutable digest for every deployment. No floating tag is used by default.
+  digest: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+replicaCount: 1
+
+planes:
+  dp:
+    publicUrl: ""
+    service:
+      name: ""
+      port: 8090
+      type: ClusterIP
+    database:
+      existingClaim: ""
+      size: 1Gi
+      storageClass: ""
+    certs:
+      existingClaim: ""
+      size: 1Gi
+      storageClass: ""
+    secrets:
+      existingClaim: ""
+      size: 16Mi
+      storageClass: ""
+  cp:
+    publicUrl: ""
+    service:
+      name: ""
+      port: 8095
+      type: ClusterIP
+    database:
+      existingClaim: ""
+      size: 1Gi
+      storageClass: ""
+    certs:
+      existingClaim: ""
+      size: 1Gi
+      storageClass: ""
+
+gatewayKey:
+  # ESO-managed Secret containing the existing/generated Quickstart DP->CP management key.
+  secretName: ""
+  secretKey: management-api-key
+  # SHA-256 hex digest of that exact Secret value; rendered only into DP deployment.yaml.
+  sha256: ""
+
+admin:
+  username: admin
+  usernameSecret:
+    name: ""
+    key: username
+  passwordSecret:
+    name: ""
+    key: password
+
+setup:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+deployment:
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  securityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    readOnlyRootFilesystem: false
+  terminationGracePeriodSeconds: 60
+  readinessProbe:
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    failureThreshold: 12
+  livenessProbe:
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    failureThreshold: 6
+
+# Extra labels are applied to the main pod, allowing existing sidecar Services to retain selectors.
+podLabels: {}
+
+# Preserve existing sidecars (e.g. PLN-87 Envoy) and their mounted ConfigMaps/Secrets.
+extraContainers: []
+extraVolumes: []
+extraVolumeMounts: []
+# Additional Services select the Quickstart pod plus the supplied selector labels.
+extraServices: []
+
+# Existing ConfigMap/Secret references can be added to the Quickstart container without copying values.
+extraEnv: []
