@@ -73,6 +73,8 @@ extraContainers:
         drop: ["ALL"]
 
 extraVolumeMounts:
+  - name: dp-applications-dir
+    mountPath: /opt/thunderid-quickstart/dp/config/resources/applications
   - name: openchoreo-control-application
     mountPath: /opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-control.yaml
     subPath: openchoreo-control.yaml
@@ -83,6 +85,8 @@ extraVolumeMounts:
     readOnly: true
 
 extraVolumes:
+  - name: dp-applications-dir
+    emptyDir: {}
   - name: openchoreo-control-application
     secret:
       secretName: r-openchoreo-control-chatgpt-application
