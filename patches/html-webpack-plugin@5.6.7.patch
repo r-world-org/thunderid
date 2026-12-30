@@ -1,0 +1,29 @@
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -925,9 +925,9 @@
+             useShortDoctype: true,
+           };
+ 
+-    try {
+-      html = require("html-minifier-terser").minify(html, minifyOptions);
+-    } catch (e) {
++    return import("html-minifier-terser")
++      .then(({ minify }) => minify(html, minifyOptions))
++      .catch((e) => {
+       const isParseError = String(e.message).indexOf("Parse Error") === 0;
+ 
+       if (isParseError) {
+@@ -944,10 +944,8 @@
+           e.message;
+       }
+ 
+-      return Promise.reject(e);
+-    }
+-
+-    return Promise.resolve(html);
++        return Promise.reject(e);
++      });
+   }
+ 
+   /**
