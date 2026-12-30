@@ -129,7 +129,11 @@ func (s *UtilsTestSuite) TestAssembleApplication_NoClientID() {
 
 func (s *UtilsTestSuite) TestAssembleApplication_CarriesOnlyAuthoritativeActorOU() {
 	client := &providers.InboundClient{ID: "app-1", Properties: map[string]interface{}{"ouId": "untrusted-ou"}}
-	entity := &providers.Entity{ID: "app-1", OUID: "native-ou", SystemAttributes: []byte(`{"ouId":"untrusted-attribute"}`)}
+	entity := &providers.Entity{
+		ID:               "app-1",
+		OUID:             "native-ou",
+		SystemAttributes: []byte(`{"ouId":"untrusted-attribute"}`),
+	}
 	s.Equal("native-ou", assembleApplication(client, entity).OUID)
 	s.Empty(assembleApplication(client, nil).OUID)
 }

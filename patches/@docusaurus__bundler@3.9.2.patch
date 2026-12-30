@@ -1,0 +1,17 @@
+diff --git a/lib/minifyHtml.js b/lib/minifyHtml.js
+--- a/lib/minifyHtml.js
++++ b/lib/minifyHtml.js
+@@ -10 +9,0 @@
+-const html_minifier_terser_1 = require("html-minifier-terser");
+@@ -29,0 +29 @@
++    const {minify} = await import("html-minifier-terser");
+@@ -33 +33 @@
+-                const code = await (0, html_minifier_terser_1.minify)(html, {
++                const code = await minify(html, {
+diff --git a/src/minifyHtml.ts b/src/minifyHtml.ts
+--- a/src/minifyHtml.ts
++++ b/src/minifyHtml.ts
+@@ -8 +7,0 @@
+-import {minify as terserHtmlMinifier} from 'html-minifier-terser';
+@@ -45,0 +45 @@
++  const {minify: terserHtmlMinifier} = await import('html-minifier-terser');

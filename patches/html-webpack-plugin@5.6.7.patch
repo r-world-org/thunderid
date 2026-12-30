@@ -1,29 +1,48 @@
 diff --git a/index.js b/index.js
 --- a/index.js
 +++ b/index.js
-@@ -925,9 +925,9 @@
-             useShortDoctype: true,
-           };
- 
+@@ -928,23 +928,21 @@
 -    try {
 -      html = require("html-minifier-terser").minify(html, minifyOptions);
 -    } catch (e) {
-+    return import("html-minifier-terser")
-+      .then(({ minify }) => minify(html, minifyOptions))
-+      .catch((e) => {
-       const isParseError = String(e.message).indexOf("Parse Error") === 0;
- 
-       if (isParseError) {
-@@ -944,10 +944,8 @@
-           e.message;
-       }
- 
+-      const isParseError = String(e.message).indexOf("Parse Error") === 0;
+-
+-      if (isParseError) {
+-        e.message =
+-          "html-webpack-plugin could not minify the generated output.\n" +
+-          "In production mode the html minification is enabled by default.\n" +
+-          "If you are not generating a valid html output please disable it manually.\n" +
+-          "You can do so by adding the following setting to your HtmlWebpackPlugin config:\n|\n|" +
+-          "    minify: false\n|\n" +
+-          "See https://github.com/jantimon/html-webpack-plugin#options for details.\n\n" +
+-          "For parser dedicated bugs please create an issue here:\n" +
+-          "https://danielruf.github.io/html-minifier-terser/" +
+-          "\n" +
+-          e.message;
+-      }
+-
 -      return Promise.reject(e);
 -    }
 -
 -    return Promise.resolve(html);
++    return import("html-minifier-terser")
++      .then(({ minify }) => minify(html, minifyOptions))
++      .catch((e) => {
++        const isParseError = String(e.message).indexOf("Parse Error") === 0;
++
++        if (isParseError) {
++          e.message =
++            "html-webpack-plugin could not minify the generated output.\n" +
++            "In production mode the html minification is enabled by default.\n" +
++            "If you are not generating a valid html output please disable it manually.\n" +
++            "You can do so by adding the following setting to your HtmlWebpackPlugin config:\n|\n|" +
++            "    minify: false\n|\n" +
++            "See https://github.com/jantimon/html-webpack-plugin#options for details.\n\n" +
++            "For parser dedicated bugs please create an issue here:\n" +
++            "https://danielruf.github.io/html-minifier-terser/" +
++            "\n" +
++            e.message;
++        }
++
 +        return Promise.reject(e);
 +      });
-   }
- 
-   /**
