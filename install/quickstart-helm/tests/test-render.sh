@@ -14,6 +14,8 @@ sed \
 
 helm lint "$ROOT" -f "$TMP/values.yaml"
 helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" > "$TMP/rendered.yaml"
+helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" > "$TMP/rendered-upgrade.yaml"
+grep -q "helm.sh/hook: pre-install,pre-upgrade" "$TMP/rendered-upgrade.yaml"
 
 grep -q 'name: thunder-deployment' "$TMP/rendered.yaml"
 grep -q 'name: thunder-service' "$TMP/rendered.yaml"
