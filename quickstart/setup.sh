@@ -43,9 +43,26 @@ source "$SCRIPT_DIR/quickstart-bootstrap.sh"
 # existing defaults or overwrite the migrated CP sign-in resources. The original copies stay untouched.
 if [[ "${QUICKSTART_MIGRATED_BOOTSTRAP:-false}" == "true" ]]; then
     command -v sqlite3 >/dev/null || { echo "Migration bootstrap requires sqlite3" >&2; exit 1; }
-    for db in dp/database/{configdb,entitydb,runtime_persistent,runtime_transient}.db cp/database/{configdb,entitydb}.db; do
+    for db in dp/database/{configdb,entitydb,runtime_persistent,runtime_transient}.db cp/database/{configdb,entitydb,runtime_persistent}.db; do
         [[ -s "$db" ]] || { echo "Missing prepopulated migration database: $db" >&2; exit 1; }
     done
+    # The packaged CP uses its own persistent entity runtime store. Check the migrated
+    # seed before any plane starts, rather than creating an empty SQLite file on lookup.
+    if ! cp_state_complete="$(sqlite3 -readonly -bail cp/database/runtime_persistent.db "
+        ATTACH DATABASE 'file:cp/database/entitydb.db?mode=ro' AS cp_entity;
+        SELECT (SELECT COUNT(*) FROM cp_entity.ENTITY) = (SELECT COUNT(*) FROM main.ENTITY_RUNTIME_DATA)
+            AND NOT EXISTS (SELECT DEPLOYMENT_ID, ID FROM cp_entity.ENTITY
+                            EXCEPT SELECT DEPLOYMENT_ID, ENTITY_ID FROM main.ENTITY_RUNTIME_DATA)
+            AND NOT EXISTS (SELECT DEPLOYMENT_ID, ENTITY_ID FROM main.ENTITY_RUNTIME_DATA
+                            EXCEPT SELECT DEPLOYMENT_ID, ID FROM cp_entity.ENTITY);
+    ")"; then
+        echo "Migration bootstrap cannot inspect CP entity runtime state" >&2
+        exit 1
+    fi
+    if [[ "$cp_state_complete" != 1 ]]; then
+        echo "Migration bootstrap CP entity runtime state coverage mismatch" >&2
+        exit 1
+    fi
     # The CP sign-in import creates three native resources. Refuse any existing one; rerun only
     # from the original migrated copy if setup was interrupted, not by resetting its permissions.
     assert_migration_resource_absent() {
