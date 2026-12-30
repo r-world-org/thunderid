@@ -1,0 +1,105 @@
+{{- $full := include "thunderid-quickstart.fullname" . -}}
+{{- if not .Values.planes.dp.database.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "thunderid-quickstart.dpDatabaseClaim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dp-database
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.dp.database.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.dp.database.size }}
+---
+{{- end }}
+{{- if not .Values.planes.cp.database.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "thunderid-quickstart.cpDatabaseClaim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cp-database
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.cp.database.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.cp.database.size }}
+---
+{{- end }}
+{{- if not .Values.planes.dp.certs.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "thunderid-quickstart.dpCertsClaim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dp-certs
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.dp.certs.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.dp.certs.size }}
+---
+{{- end }}
+{{- if not .Values.planes.cp.certs.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "thunderid-quickstart.cpCertsClaim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cp-certs
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.cp.certs.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.cp.certs.size }}
+---
+{{- end }}
+{{- if not .Values.planes.dp.secrets.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "thunderid-quickstart.dpSecretsClaim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dp-secrets
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.dp.secrets.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.dp.secrets.size }}
+{{- end }}
