@@ -1,5 +1,6 @@
 ---
 title: Helm Deployment Contract for the v2 Quickstart Pair
+docType: reference
 description: Deployment and migration requirements for the combined ThunderID Quickstart image.
 ---
 
