@@ -7,8 +7,6 @@ server:
   security:
     management_api_key_hash: "{{ .Values.gatewayKey.sha256 }}"
     direct_auth_secret: "file://config/secrets/direct_auth_secret"
-    rest:
-    mcp:
 
 tls:
   min_version: "1.3"
