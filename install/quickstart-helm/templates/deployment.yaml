@@ -1,0 +1,141 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "thunderid-quickstart.fullname" . }}-deployment
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "thunderid-quickstart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "thunderid-quickstart.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum.deployment-config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.deployment.terminationGracePeriodSeconds }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.deployment.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.deployment.securityContext.runAsGroup }}
+        fsGroup: {{ .Values.deployment.securityContext.fsGroup }}
+      containers:
+        - name: thunderid-quickstart
+          image: {{ include "thunderid-quickstart.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Override the image entrypoint: the pre-install setup Job already ran setup.sh.
+          command: ["./start.sh"]
+          env:
+            - name: QUICKSTART_SETUP_MARKER
+              value: /opt/thunderid-quickstart/dp/database/.quickstart-setup-done
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: dp-https
+              containerPort: 8090
+              protocol: TCP
+            - name: cp-https
+              containerPort: 8095
+              protocol: TCP
+          startupProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - curl -kfsS https://127.0.0.1:8090/health/readiness >/dev/null && curl -kfsS https://127.0.0.1:8095/health/readiness >/dev/null
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - curl -kfsS https://127.0.0.1:8090/health/readiness >/dev/null && curl -kfsS https://127.0.0.1:8095/health/readiness >/dev/null
+            initialDelaySeconds: {{ .Values.deployment.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.deployment.readinessProbe.periodSeconds }}
+            failureThreshold: {{ .Values.deployment.readinessProbe.failureThreshold }}
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - curl -kfsS https://127.0.0.1:8090/health/liveness >/dev/null && curl -kfsS https://127.0.0.1:8095/health/liveness >/dev/null
+            initialDelaySeconds: {{ .Values.deployment.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.deployment.livenessProbe.periodSeconds }}
+            failureThreshold: {{ .Values.deployment.livenessProbe.failureThreshold }}
+          resources:
+            {{- toYaml .Values.deployment.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: {{ .Values.deployment.securityContext.readOnlyRootFilesystem }}
+            runAsNonRoot: true
+            runAsUser: {{ .Values.deployment.securityContext.runAsUser }}
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: dp-database
+              mountPath: /opt/thunderid-quickstart/dp/database
+            - name: cp-database
+              mountPath: /opt/thunderid-quickstart/cp/database
+            - name: dp-certs
+              mountPath: /opt/thunderid-quickstart/dp/config/certs
+            - name: cp-certs
+              mountPath: /opt/thunderid-quickstart/cp/config/certs
+              readOnly: true
+            - name: dp-secrets
+              mountPath: /opt/thunderid-quickstart/dp/config/secrets
+              readOnly: true
+            - name: deployment-config
+              mountPath: /opt/thunderid-quickstart/dp/deployment.yaml
+              subPath: dp-deployment.yaml
+              readOnly: true
+            - name: deployment-config
+              mountPath: /opt/thunderid-quickstart/cp/deployment.yaml
+              subPath: cp-deployment.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- with .Values.extraContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      volumes:
+        - name: dp-database
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.dpDatabaseClaim" . }}
+        - name: cp-database
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.cpDatabaseClaim" . }}
+        - name: dp-certs
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.dpCertsClaim" . }}
+        - name: cp-certs
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.cpCertsClaim" . }}
+        - name: dp-secrets
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.dpSecretsClaim" . }}
+        - name: deployment-config
+          configMap:
+            name: {{ include "thunderid-quickstart.fullname" . }}-deployment-config
+        - name: tmp
+          emptyDir: {}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
