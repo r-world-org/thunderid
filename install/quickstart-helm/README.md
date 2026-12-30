@@ -14,7 +14,7 @@ The chart exposes separate Services for DP (8090) and CP (8095). It also support
 - DP and CP deployment files are rendered from the Quickstart configuration templates. The DP public URL must be the exact existing issuer origin; CP's trusted issuer must match it. CP uses the in-Pod DP JWKS URL at https://localhost:8090/oauth2/jwks.
 - The DP-to-CP management key is read from an existing Secret. Only its SHA-256 digest is rendered into the DP ConfigMap. Do not put plaintext credentials in values files.
 - Gateway key rotation is a separate operation: updating the Secret and hash alone is not sufficient because the matching key is also persisted in the CP gateway record.
-- Existing production data must be migrated and restored into the target DP/CP database PVCs before installing this chart. If a DB claim is empty, the setup Job seeds it from the image's default Quickstart database files. It never overwrites a populated claim.
+- Existing production data must be migrated and restored into the target DP/CP database PVCs before installing this chart. Set persistence.requirePrepopulated=true for adoption; an empty DB claim then fails closed instead of being seeded with default Quickstart data. Fresh non-production installs may leave it false to seed empty claims from the image.
 
 ## Migration boundary
 
