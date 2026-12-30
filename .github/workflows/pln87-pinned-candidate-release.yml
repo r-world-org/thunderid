@@ -139,6 +139,8 @@ jobs:
   package:
     name: Package native ARC distribution linux/${{ matrix.arch }} (no source compilation)
     needs: build
+    # Branch dispatch may qualify ARC compilation; only reviewed main may publish.
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
@@ -231,6 +233,7 @@ jobs:
   publish:
     name: Verify and publish candidate manifest
     needs: package
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
