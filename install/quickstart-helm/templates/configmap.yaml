@@ -1,0 +1,21 @@
+{{- if or (not .Values.planes.dp.publicUrl) (not .Values.planes.cp.publicUrl) -}}
+{{- fail "planes.dp.publicUrl and planes.cp.publicUrl are required; use the exact externally reachable HTTPS origins" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-fA-F0-9]{64}$" .Values.gatewayKey.sha256) -}}
+{{- fail "gatewayKey.sha256 must be the 64-character SHA-256 hex digest of the ESO-managed management API key" -}}
+{{- end -}}
+{{- if or (not .Values.gatewayKey.secretName) (not .Values.gatewayKey.secretKey) -}}
+{{- fail "gatewayKey.secretName and gatewayKey.secretKey are required" -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "thunderid-quickstart.fullname" . }}-deployment-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+data:
+  dp-deployment.yaml: |-
+    {{- tpl (.Files.Get "files/dp-deployment.yaml") . | nindent 4 }}
+  cp-deployment.yaml: |-
+    {{- tpl (.Files.Get "files/cp-deployment.yaml") . | nindent 4 }}
