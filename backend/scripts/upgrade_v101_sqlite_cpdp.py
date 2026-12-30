@@ -432,6 +432,7 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
                     "CP setup/bootstrap must add the CP gateway/version resources after the identity/config seed is restored.",
                     "All old entity STATE values are moved to DP runtime_persistent.ENTITY_RUNTIME_DATA.",
                     "All v1.0.1 SSO sessions are converted to DP SESSION records.",
+            "Legacy SSO_SESSION_PARTICIPANT has no per-participant OU column; migrated OU_ID stays empty rather than inferring or widening an organization scope.",
                     "This migration does not deploy services, alter Helm, or change OAuth/authorization policy.",
                 ],
             }
