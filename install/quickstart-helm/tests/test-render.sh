@@ -31,6 +31,8 @@ grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-c
 grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/backstage-oidc.yaml' "$TMP/rendered.yaml"
 grep -q 'QUICKSTART_SETUP_MARKER' "$TMP/rendered.yaml"
 grep -q 'management_api_key_hash' "$TMP/rendered.yaml"
+grep -q 'DP database claim is empty but persistence.requirePrepopulated=true' "$TMP/rendered.yaml"
+grep -q 'CP database claim is empty but persistence.requirePrepopulated=true' "$TMP/rendered.yaml"
 
 if helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set replicaCount=2 > /dev/null 2>&1; then
   echo "replicaCount=2 must fail for the SQLite Quickstart pair" >&2
