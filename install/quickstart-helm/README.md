@@ -2,7 +2,7 @@
 
 This chart deploys the **official combined Quickstart image**. The Data Plane and Control Plane run in one Pod and one container, as required by the current Quickstart package: the CP reaches the DP through localhost, and the setup process establishes their shared TLS and management-key relationship.
 
-The chart exposes separate Services for DP (8090) and CP (8095). It also supports additional sidecars, volumes, mounts and Services so an existing PLN-87 Envoy sidecar can remain in the same Pod without changing its 8443 endpoint.
+The chart exposes separate Services for DP (8090) and CP (8095). It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
 
 ## Important architecture and safety constraints
 
@@ -52,7 +52,7 @@ Before a production rollout, render against the exact current release values and
 
 - Deployment name thunder-deployment and labels selected by the existing services;
 - DP Service thunder-service:8090;
-- PLN-87 Envoy sidecar, its three volume mounts, and thunder-pln87-private-tls:8443;
+- PLN-87 Envoy sidecar, its three volume mounts, and the existing externally managed thunder-pln87-private-tls:8443 Service selector/port;
 - existing OpenChoreo Control application and Backstage OIDC declarative-resource Secret mounts on the DP application resources path;
 - the existing DP database/certs/secrets PVCs or their approved migrated target claims;
 - no unapproved changes to the DP issuer, Owner OAuth client, scopes, or current routes.
