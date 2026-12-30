@@ -45,4 +45,49 @@ if helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set
   exit 1
 fi
 
+# Preserve the existing issuer-managed delegation policy, now on the DP only.
+cat > "$TMP/delegation.yaml" <<'YAML'
+configuration:
+  oauth:
+    delegatedApplications:
+      - enabled: true
+        generation: fixture-business-v1
+        application_id: fixture-business-app
+        client_id: fixture-business-client
+        subject_id: fixture-user
+        organization_unit_id: fixture-ou
+        resource_server_id: fixture-rs
+        resource_identifier: https://example.test/mcp
+        permissions: [github-mcp-read, plane-mcp-read, grafana-mcp-read, kubernetes-mcp-read]
+      - enabled: true
+        generation: fixture-personal-v1
+        application_id: fixture-personal-app
+        client_id: fixture-personal-client
+        subject_id: fixture-user
+        organization_unit_id: fixture-ou
+        resource_server_id: fixture-rs
+        resource_identifier: https://example.test/mcp
+        permissions: [github-mcp-read, plane-mcp-read, grafana-mcp-read, kubernetes-mcp-read]
+YAML
+
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --show-only templates/configmap.yaml > "$TMP/default-config.yaml"
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" -f "$TMP/delegation.yaml" --show-only templates/configmap.yaml > "$TMP/delegated-config.yaml"
+helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" -f "$TMP/delegation.yaml" --show-only templates/configmap.yaml > "$TMP/upgrade-delegated-config.yaml"
+ruby -ryaml -e '
+  config = ->(path) {
+    data = YAML.safe_load_file(path).fetch("data")
+    %w[dp-deployment.yaml cp-deployment.yaml].map { |name| YAML.safe_load(data.fetch(name)) }
+  }
+  default_dp, default_cp = config.call(ARGV[0])
+  expected = YAML.safe_load_file(ARGV[3]).fetch("configuration").fetch("oauth").fetch("delegatedApplications")
+  abort "default must not render a delegation policy" if default_dp.fetch("oauth", {}).key?("delegated_applications")
+  ARGV[1, 2].each do |path|
+    dp, cp = config.call(path)
+    abort "CP must remain unchanged" unless cp == default_cp
+    abort "DP delegation must exactly preserve both entries" unless dp.delete("oauth") == {"delegated_applications" => expected}
+    abort "unrelated DP config changed" unless dp == default_dp
+  end
+  puts "Default unchanged; both exact delegation entries preserved on DP for install and upgrade."
+' "$TMP/default-config.yaml" "$TMP/delegated-config.yaml" "$TMP/upgrade-delegated-config.yaml" "$TMP/delegation.yaml"
+
 echo "Quickstart Helm render assertions passed."
