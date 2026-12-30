@@ -366,10 +366,24 @@ func (suite *InboundClientServiceTestSuite) TestDelegatesPlainReads() {
 	assert.True(suite.T(), svc.IsDeclarative(context.Background(), "p1"))
 }
 
-func (suite *InboundClientServiceTestSuite) TestDeleteInboundClient() {
+func (suite *InboundClientServiceTestSuite) TestDeleteInboundClient_RemovesOAuthProfileBeforeInboundRow() {
 	store := newInboundClientStoreInterfaceMock(suite.T())
 	store.EXPECT().IsDeclarative(mock.Anything, "p1").Return(false)
-	store.EXPECT().DeleteInboundClient(mock.Anything, "p1").Return(nil)
+	store.EXPECT().GetOAuthProfileByEntityID(mock.Anything, "p1").
+		Return(&providers.OAuthProfile{}, nil).Once()
+	store.EXPECT().DeleteOAuthProfile(mock.Anything, "p1").Return(nil).Once()
+	store.EXPECT().DeleteInboundClient(mock.Anything, "p1").Return(nil).Once()
+
+	svc := newServiceForTest(store)
+	assert.NoError(suite.T(), svc.DeleteInboundClient(context.Background(), "p1"))
+}
+
+func (suite *InboundClientServiceTestSuite) TestDeleteInboundClient_NoOAuthProfile() {
+	store := newInboundClientStoreInterfaceMock(suite.T())
+	store.EXPECT().IsDeclarative(mock.Anything, "p1").Return(false)
+	store.EXPECT().GetOAuthProfileByEntityID(mock.Anything, "p1").
+		Return(nil, ErrInboundClientNotFound).Once()
+	store.EXPECT().DeleteInboundClient(mock.Anything, "p1").Return(nil).Once()
 
 	svc := newServiceForTest(store)
 	assert.NoError(suite.T(), svc.DeleteInboundClient(context.Background(), "p1"))
