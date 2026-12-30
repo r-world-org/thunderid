@@ -95,6 +95,10 @@ The two sets of scripts do the same work; [bootstrap.ps1](bootstrap.ps1) is the 
 
 `start.sh` then starts both and prints the URLs. It does not repeat the setup, so settings changed since (for example the onboarding flow) survive a restart. Running `setup.sh` again resets them.
 
+For orchestrated deployments, `QUICKSTART_SETUP_MARKER` may point to a file on persistent storage. Both `setup.sh` and `start.sh` use the same marker path, and the container entrypoint honors it too. This lets a Helm init step run setup once while later pod/container restarts only run `start.sh`.
+
+A chart may also provide `QUICKSTART_GATEWAY_KEY` from an existing Secret and the matching `QUICKSTART_GATEWAY_KEY_HASH` in the DP `deployment.yaml`. `new_gateway_key` verifies that the hash matches the key. When `QUICKSTART_CONFIG_READONLY=true`, `trust_gateway_key` verifies the preconfigured hash and refuses to rewrite a read-only ConfigMap. Local Quickstart behavior remains unchanged when this flag is unset.
+
 Press Ctrl+C to stop both.
 
 ## URLs

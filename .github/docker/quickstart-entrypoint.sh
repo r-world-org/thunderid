@@ -11,9 +11,11 @@
 
 set -e
 
-cd /opt/thunderid-quickstart
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+SETUP_MARKER="${QUICKSTART_SETUP_MARKER:-$SCRIPT_DIR/.quickstart-setup-done}"
 
-if [ ! -f .quickstart-setup-done ]; then
+if [ ! -f "$SETUP_MARKER" ]; then
     ./setup.sh
 fi
 

@@ -9,8 +9,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+SETUP_MARKER="${QUICKSTART_SETUP_MARKER:-$SCRIPT_DIR/.quickstart-setup-done}"
 
-if [ ! -f ".quickstart-setup-done" ]; then
+if [ ! -f "$SETUP_MARKER" ]; then
     echo "❌ The quickstart has not been set up yet. Run ./setup.sh first."
     exit 1
 fi

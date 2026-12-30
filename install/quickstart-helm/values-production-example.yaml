@@ -1,0 +1,119 @@
+# Example only. Replace all angle-bracket placeholders with approved release values.
+# Do not commit live secrets or secret material to this file.
+fullnameOverride: thunder
+replicaCount: 1
+
+persistence:
+  requirePrepopulated: true
+
+image:
+  repository: ghcr.io/r-world-org/thunderid
+  digest: "sha256:<approved-combined-quickstart-image-digest>"
+  pullPolicy: IfNotPresent
+
+planes:
+  dp:
+    publicUrl: "https://auth.rnow.online"
+    service:
+      name: thunder-service
+      port: 8090
+    database:
+      # New target claim populated by the v1.0.1 -> v2 migration. Keep thunder-database-pvc intact.
+      existingClaim: thunder-quickstart-dp-database-pvc
+    certs:
+      existingClaim: thunder-certs-pvc
+    secrets:
+      existingClaim: thunder-secrets-pvc
+  cp:
+    publicUrl: "https://<new-cp-management-origin>"
+    service:
+      name: thunder-cp-service
+      port: 8095
+    database:
+      existingClaim: thunder-quickstart-cp-database-pvc
+    certs:
+      existingClaim: thunder-quickstart-cp-certs-pvc
+
+gatewayKey:
+  secretName: "<eso-managed-quickstart-gateway-key-secret>"
+  secretKey: management-api-key
+  sha256: "<64-character-sha256-hex-of-the-same-secret>"
+
+admin:
+  username: admin
+  passwordSecret:
+    name: thunder-admin-credentials
+    key: admin-password
+
+podLabels:
+  rworld.io/pln87-private-issuer: "true"
+
+extraContainers:
+  - name: pln87-private-tls
+    image: cr.kgateway.dev/kgateway-dev/envoy-wrapper@sha256:ab0e238199b989235fb0a3d6e22c69f238e4f647a50dbb44b3c73c6d8f10abbe
+    imagePullPolicy: IfNotPresent
+    ports:
+      - name: pln87-tls
+        containerPort: 8443
+        protocol: TCP
+    volumeMounts:
+      - name: pln87-private-tls-config
+        mountPath: /etc/pln87/config
+        readOnly: true
+      - name: pln87-private-tls-server
+        mountPath: /etc/pln87/server
+        readOnly: true
+      - name: pln87-private-tls-client-ca
+        mountPath: /etc/pln87/client-ca
+        readOnly: true
+    securityContext:
+      allowPrivilegeEscalation: false
+      runAsNonRoot: true
+      capabilities:
+        drop: ["ALL"]
+
+extraVolumeMounts:
+  - name: dp-applications-dir
+    mountPath: /opt/thunderid-quickstart/dp/config/resources/applications
+  - name: openchoreo-control-application
+    mountPath: /opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-control.yaml
+    subPath: openchoreo-control.yaml
+    readOnly: true
+  - name: backstage-oidc-application
+    mountPath: /opt/thunderid-quickstart/dp/config/resources/applications/backstage-oidc.yaml
+    subPath: backstage-oidc.yaml
+    readOnly: true
+
+extraVolumes:
+  - name: dp-applications-dir
+    emptyDir: {}
+  - name: openchoreo-control-application
+    secret:
+      secretName: r-openchoreo-control-chatgpt-application
+      defaultMode: 288
+  - name: backstage-oidc-application
+    secret:
+      secretName: rw1199-backstage-oidc-application-rnow-v3
+      items:
+        - key: backstage-oidc.yaml
+          path: backstage-oidc.yaml
+  - name: pln87-private-tls-config
+    configMap:
+      name: r-pln87-private-tls-envoy
+  - name: pln87-private-tls-server
+    secret:
+      secretName: r-pln87-issuer-server-tls
+  - name: pln87-private-tls-client-ca
+    configMap:
+      name: r-pln87-pep-client-ca
+
+extraServices:
+  - name: thunder-pln87-private-tls
+    create: false # Existing Service remains managed by the current platform/GitOps owner.
+    selector:
+      rworld.io/pln87-private-issuer: "true"
+    ports:
+      - name: pln87-tls
+        port: 8443
+        targetPort: pln87-tls
+        protocol: TCP

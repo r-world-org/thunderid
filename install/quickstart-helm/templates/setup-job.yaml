@@ -1,0 +1,159 @@
+{{- if or (not .Values.gatewayKey.secretName) (not .Values.gatewayKey.secretKey) -}}
+{{- fail "gatewayKey Secret reference is required" -}}
+{{- end -}}
+{{- if or (not .Values.admin.passwordSecret.name) (not .Values.admin.passwordSecret.key) -}}
+{{- fail "admin.passwordSecret.name and admin.passwordSecret.key are required; do not put the admin password in Helm values" -}}
+{{- end -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "thunderid-quickstart.fullname" . }}-quickstart-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: quickstart-setup
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: {{ .Values.setup.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.setup.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "thunderid-quickstart.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: quickstart-setup
+    spec:
+      restartPolicy: Never
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.deployment.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.deployment.securityContext.runAsGroup }}
+        fsGroup: {{ .Values.deployment.securityContext.fsGroup }}
+      initContainers:
+        - name: seed-dp-database-if-empty
+          image: {{ include "thunderid-quickstart.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mkdir -p /data
+              if [ -z "$(find /data -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+                if [ "{{ .Values.persistence.requirePrepopulated }}" = "true" ]; then
+                  echo "DP database claim is empty but persistence.requirePrepopulated=true; refusing to seed default data." >&2
+                  exit 1
+                fi
+                echo "Seeding the empty DP database claim from this Quickstart image."
+                cp -a /opt/thunderid-quickstart/dp/database/. /data/
+              else
+                echo "DP database claim is already populated; preserving it."
+              fi
+          volumeMounts:
+            - name: dp-database
+              mountPath: /data
+        - name: seed-cp-database-if-empty
+          image: {{ include "thunderid-quickstart.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mkdir -p /data
+              if [ -z "$(find /data -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+                if [ "{{ .Values.persistence.requirePrepopulated }}" = "true" ]; then
+                  echo "CP database claim is empty but persistence.requirePrepopulated=true; refusing to seed default data." >&2
+                  exit 1
+                fi
+                echo "Seeding the empty CP database claim from this Quickstart image."
+                cp -a /opt/thunderid-quickstart/cp/database/. /data/
+              else
+                echo "CP database claim is already populated; preserving it."
+              fi
+          volumeMounts:
+            - name: cp-database
+              mountPath: /data
+      containers:
+        - name: quickstart-setup
+          image: {{ include "thunderid-quickstart.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["./setup.sh"]
+          env:
+            - name: ADMIN_USERNAME
+              {{- if .Values.admin.usernameSecret.name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.admin.usernameSecret.name | quote }}
+                  key: {{ .Values.admin.usernameSecret.key | quote }}
+              {{- else }}
+              value: {{ .Values.admin.username | quote }}
+              {{- end }}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.admin.passwordSecret.name | quote }}
+                  key: {{ .Values.admin.passwordSecret.key | quote }}
+            - name: QUICKSTART_GATEWAY_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.gatewayKey.secretName | quote }}
+                  key: {{ .Values.gatewayKey.secretKey | quote }}
+            - name: QUICKSTART_GATEWAY_KEY_HASH
+              value: {{ .Values.gatewayKey.sha256 | quote }}
+            - name: QUICKSTART_CONFIG_READONLY
+              value: "true"
+            - name: QUICKSTART_SETUP_MARKER
+              value: /opt/thunderid-quickstart/dp/database/.quickstart-setup-done
+            - name: QUICKSTART_SKIP_SETUP_IF_MARKED
+              value: "true"
+            - name: CP_CONSOLE_URL
+              value: {{ printf "%s/console" (trimSuffix "/" .Values.planes.cp.publicUrl) | quote }}
+          resources:
+            {{- toYaml .Values.setup.resources | nindent 12 }}
+          volumeMounts:
+            - name: dp-database
+              mountPath: /opt/thunderid-quickstart/dp/database
+            - name: cp-database
+              mountPath: /opt/thunderid-quickstart/cp/database
+            - name: dp-certs
+              mountPath: /opt/thunderid-quickstart/dp/config/certs
+            - name: cp-certs
+              mountPath: /opt/thunderid-quickstart/cp/config/certs
+            - name: dp-secrets
+              mountPath: /opt/thunderid-quickstart/dp/config/secrets
+            - name: deployment-config
+              mountPath: /opt/thunderid-quickstart/dp/deployment.yaml
+              subPath: dp-deployment.yaml
+              readOnly: true
+            - name: deployment-config
+              mountPath: /opt/thunderid-quickstart/cp/deployment.yaml
+              subPath: cp-deployment.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: dp-database
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.dpDatabaseClaim" . }}
+        - name: cp-database
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.cpDatabaseClaim" . }}
+        - name: dp-certs
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.dpCertsClaim" . }}
+        - name: cp-certs
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.cpCertsClaim" . }}
+        - name: dp-secrets
+          persistentVolumeClaim:
+            claimName: {{ include "thunderid-quickstart.dpSecretsClaim" . }}
+        - name: deployment-config
+          configMap:
+            name: {{ include "thunderid-quickstart.fullname" . }}-deployment-config
+        - name: tmp
+          emptyDir: {}

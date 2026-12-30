@@ -21,6 +21,14 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+SETUP_MARKER="${QUICKSTART_SETUP_MARKER:-$SCRIPT_DIR/.quickstart-setup-done}"
+
+# Orchestrated installs set this flag so a retained PVC marker makes a Helm reinstall/upgrade
+# idempotent. Local Quickstart keeps its documented ability to rerun setup when this flag is unset.
+if [[ "${QUICKSTART_SKIP_SETUP_IF_MARKED:-false}" == "true" && -f "$SETUP_MARKER" ]]; then
+    echo "✅ Quickstart setup marker already exists; skipping one-time setup."
+    exit 0
+fi
 
 if [ ! -d "dp" ] || [ ! -d "cp" ]; then
     echo "❌ Expected a dp/ and a cp/ directory next to this script (this is meant to be run from"
@@ -38,7 +46,8 @@ kill_port "$CP_PORT"
 kill_port "$DP_PORT"
 
 # A marker from an earlier run must not let start.sh proceed if this run fails part-way.
-rm -f .quickstart-setup-done
+mkdir -p "$(dirname "$SETUP_MARKER")"
+rm -f "$SETUP_MARKER"
 
 echo "========================================="
 echo "   ThunderID Quickstart Setup"
@@ -146,7 +155,7 @@ echo "⚙️  Writing the Control Plane's sign-in to the Data Plane..."
 import_cp_sign_in || { kill_port "$DP_PORT"; exit 1; }
 kill_port "$DP_PORT"
 wait 2>/dev/null || true
-touch .quickstart-setup-done
+touch "$SETUP_MARKER"
 
 echo ""
 echo "✅ Setup complete. Run ./start.sh to start the quickstart."

@@ -1,0 +1,124 @@
+{{- $dpdb := include "thunderid-quickstart.dpDatabaseClaim" . -}}
+{{- if and (not .Values.planes.dp.database.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dpdb)) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $dpdb }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dp-database
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.dp.database.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.dp.database.size }}
+---
+{{- end }}
+{{- $cpdb := include "thunderid-quickstart.cpDatabaseClaim" . -}}
+{{- if and (not .Values.planes.cp.database.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $cpdb)) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $cpdb }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cp-database
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.cp.database.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.cp.database.size }}
+---
+{{- end }}
+{{- $dpcerts := include "thunderid-quickstart.dpCertsClaim" . -}}
+{{- if and (not .Values.planes.dp.certs.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dpcerts)) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $dpcerts }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dp-certs
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.dp.certs.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.dp.certs.size }}
+---
+{{- end }}
+{{- $cpcerts := include "thunderid-quickstart.cpCertsClaim" . -}}
+{{- if and (not .Values.planes.cp.certs.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $cpcerts)) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $cpcerts }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cp-certs
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.cp.certs.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.cp.certs.size }}
+---
+{{- end }}
+{{- $dpsecrets := include "thunderid-quickstart.dpSecretsClaim" . -}}
+{{- if and (not .Values.planes.dp.secrets.existingClaim) (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dpsecrets)) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $dpsecrets }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thunderid-quickstart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dp-secrets
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-15"
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.planes.dp.secrets.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.planes.dp.secrets.size }}
+{{- end }}
