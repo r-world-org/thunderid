@@ -17,6 +17,12 @@ persistence:
   # Set true when adopting existing data: empty DB claims must fail rather than seed default data.
   requirePrepopulated: false
 
+# Reuse the existing issuer-owned Helm value path; empty keeps default OAuth unchanged.
+configuration:
+  oauth:
+    # Entries use the server's snake_case policy fields; do not store credentials here.
+    delegatedApplications: []
+
 planes:
   dp:
     publicUrl: ""

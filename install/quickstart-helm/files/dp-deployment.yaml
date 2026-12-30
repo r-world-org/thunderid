@@ -63,6 +63,12 @@ crypto:
 jwt:
   preferred_key_id: "default-key"
 
+{{- with .Values.configuration.oauth.delegatedApplications }}
+oauth:
+  delegated_applications:
+{{- toYaml . | nindent 4 }}
+{{- end }}
+
 passkey:
   allowed_origins:
     - "{{ .Values.planes.dp.publicUrl }}"
