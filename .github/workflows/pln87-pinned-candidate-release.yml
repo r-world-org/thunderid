@@ -8,23 +8,50 @@ on:
         required: true
         type: string
       image_tag:
-        description: Immutable candidate tag (never latest)
+        description: Candidate tag matching version.txt and source SHA (never latest)
         required: true
         type: string
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: pln87-thunderid-candidate
   cancel-in-progress: false
 
+env:
+  IMAGE: ghcr.io/r-world-org/thunderid
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  IMAGE_TAG: ${{ inputs.image_tag }}
+
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
+  build:
+    name: Build native linux/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            native_arch: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            native_arch: aarch64
     steps:
+      - name: Validate input and native runner
+        env:
+          NATIVE_ARCH: ${{ matrix.native_arch }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_TAG" =~ ^1\.0\.[0-9]+-pln87\.[0-9a-f]{8}$ ]]
+          test "$(uname -m)" = "$NATIVE_ARCH"
+
       - name: Checkout exact reviewed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,17 +59,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify source belongs to 1.0.x and tag is immutable
-        env:
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
+      - name: Verify source belongs to 1.0.x and tag matches source version
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git fetch --no-tags origin 1.0.x
           git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
-          [[ "$IMAGE_TAG" =~ ^1\.0\.[0-9]+-pln87\.[0-9a-f]{8}$ ]]
-          ! git ls-remote --exit-code --tags origin "refs/tags/v$IMAGE_TAG"
+          version="$(tr -d '[:space:]' < version.txt)"
+          test "$IMAGE_TAG" = "${version#v}-pln87.${SOURCE_SHA:0:8}"
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$IMAGE_TAG" || rc=$?
+          test "$rc" -eq 2
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e
@@ -54,23 +81,130 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push immutable multi-architecture candidate
+      - name: Build and push architecture by digest only
+        id: image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/r-world-org/thunderid,push-by-digest=true,name-canonical=true,push=true
+          labels: org.opencontainers.image.revision=${{ inputs.source_sha }}
+          provenance: mode=min
+          cache-from: type=gha,scope=pln87-thunderid-${{ matrix.arch }}
+          cache-to: type=gha,scope=pln87-thunderid-${{ matrix.arch }},mode=max,ignore-error=true
+
+      - name: Record architecture digest and source
         env:
-          IMAGE_TAG: ${{ inputs.image_tag }}
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           set -euo pipefail
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            --tag "ghcr.io/r-world-org/thunderid:$IMAGE_TAG" \
-            --metadata-file "$RUNNER_TEMP/build-metadata.json" \
-            --push .
-          cat "$RUNNER_TEMP/build-metadata.json"
-          echo "IMAGE=ghcr.io/r-world-org/thunderid:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/receipt"
+          jq -n --arg arch "$ARCH" --arg digest "$DIGEST" --arg source "$SOURCE_SHA" \
+            --arg tag "$IMAGE_TAG" --arg run "$GITHUB_RUN_ID" \
+            '{architecture:$arch,digest:$digest,source_sha:$source,image_tag:$tag,run_id:$run}' \
+            > "$RUNNER_TEMP/receipt/$ARCH.json"
 
-      - name: Archive build digest evidence
+      - name: Archive architecture digest
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pln87-thunderid-arch-${{ matrix.arch }}-digest
+          path: ${{ runner.temp }}/receipt/*.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  publish:
+    name: Verify and publish candidate manifest
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download architecture receipts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: pln87-thunderid-arch-*-digest
+          merge-multiple: true
+          path: ${{ runner.temp }}/receipt
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify both architecture receipts and remote manifests
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/receipt"
+          test "$(find . -maxdepth 1 -name '*.json' | wc -l)" -eq 2
+          for arch in amd64 arm64; do
+            jq -e --arg arch "$arch" --arg sha "$SOURCE_SHA" --arg tag "$IMAGE_TAG" --arg run "$GITHUB_RUN_ID" \
+              '.architecture == $arch and .source_sha == $sha and .image_tag == $tag and .run_id == $run and
+               (.digest | test("^sha256:[0-9a-f]{64}$"))' "$arch.json" >/dev/null
+            digest="$(jq -er .digest "$arch.json")"
+            docker buildx imagetools inspect --raw "$IMAGE@$digest" > "$arch-index.json"
+            # Minimal provenance adds an unknown/unknown attestation descriptor.
+            # Require exactly one runnable descriptor with the intended architecture.
+            jq -er --arg arch "$arch" '
+              [.manifests[] | select(.platform.os != "unknown" or .platform.architecture != "unknown")] |
+              if length == 1 and .[0].platform.os == "linux" and .[0].platform.architecture == $arch
+              then .[0].digest else error("unexpected runnable platform") end
+            ' "$arch-index.json" > "$arch-platform.txt"
+          done
+
+      - name: Refuse existing candidate tag and publish manifest
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/receipt"
+          # Serialize these candidate publications and fail closed on registry errors.
+          # Only a definitive MANIFEST_UNKNOWN permits creating the candidate tag.
+          token="$(curl --silent --show-error --fail --max-time 30 --user "$GITHUB_ACTOR:$GHCR_TOKEN" \
+            'https://ghcr.io/token?service=ghcr.io&scope=repository:r-world-org/thunderid:pull' | jq -er .token)"
+          echo "::add-mask::$token"
+          status="$(curl --silent --show-error --max-time 30 -o registry-check.json -w '%{http_code}' \
+            -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/r-world-org/thunderid/manifests/$IMAGE_TAG")"
+          if [[ "$status" != 404 ]] || ! jq -e 'any(.errors[]?; .code == "MANIFEST_UNKNOWN")' registry-check.json >/dev/null; then
+            echo "Refusing to overwrite an existing candidate or proceed on an ambiguous registry response (HTTP $status)" >&2
+            exit 1
+          fi
+          rm registry-check.json
+          docker buildx imagetools create --tag "$IMAGE:$IMAGE_TAG" \
+            "$IMAGE@$(jq -er .digest amd64.json)" "$IMAGE@$(jq -er .digest arm64.json)"
+          docker buildx imagetools inspect --raw "$IMAGE:$IMAGE_TAG" > manifest.json
+          docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG" | tee manifest-inspect.txt
+          digest="$(awk '/^Digest:/ {print $2; exit}' manifest-inspect.txt)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          jq -e --arg amd64 "$(cat amd64-platform.txt)" --arg arm64 "$(cat arm64-platform.txt)" '
+            [.manifests[] | select(.platform.os != "unknown" or .platform.architecture != "unknown")] |
+            length == 2 and
+            any(.[]; .platform.os == "linux" and .platform.architecture == "amd64" and .digest == $amd64) and
+            any(.[]; .platform.os == "linux" and .platform.architecture == "arm64" and .digest == $arm64)
+          ' manifest.json >/dev/null
+          docker buildx imagetools inspect --raw "$IMAGE@$digest" > manifest-by-digest.json
+          cmp manifest.json manifest-by-digest.json
+          jq -n --arg image "$IMAGE" --arg tag "$IMAGE_TAG" --arg source "$SOURCE_SHA" \
+            --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
+            '{image:$image,image_tag:$tag,source_sha:$source,digest:$digest,run_id:$run}' > build-metadata.json
+          printf 'Candidate: %s@%s\nSource: %s\n' "$IMAGE" "$digest" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive verified manifest and digest evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: pln87-thunderid-candidate-digest
-          path: ${{ runner.temp }}/build-metadata.json
+          path: ${{ runner.temp }}/receipt/
           if-no-files-found: error
           retention-days: 30
+          overwrite: true
