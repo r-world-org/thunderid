@@ -10,6 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 sed \
   -e 's#sha256:<approved-combined-quickstart-image-digest>#sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#' \
   -e 's#<64-character-sha256-hex-of-the-same-secret>#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#' \
+  -e 's#https://<new-cp-management-origin>#https://admin.example.test#' \
   "$ROOT/values-production-example.yaml" > "$TMP/values.yaml"
 
 helm lint "$ROOT" -f "$TMP/values.yaml"
