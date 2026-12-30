@@ -1,4 +1,9 @@
-# Helm deployment contract for the v2 Quickstart pair
+---
+title: Helm Deployment Contract for the v2 Quickstart Pair
+description: Deployment and migration requirements for the combined ThunderID Quickstart image.
+---
+
+# Helm Deployment Contract for the v2 Quickstart Pair
 
 The official Quickstart release image contains both planes in **one container and one Pod**. This is intentional: the Control Plane reaches the Data Plane at `localhost`, both planes share the Quickstart TLS trust relationship, and `setup.sh` initializes them as one coordinated unit. Do not split CP and DP into separate Deployments unless the upstream Quickstart package is explicitly redesigned for cross-Pod DNS, TLS and bootstrap.
 
