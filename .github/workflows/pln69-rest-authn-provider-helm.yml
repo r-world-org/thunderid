@@ -1,0 +1,40 @@
+name: PLN-69 REST Authn Provider Helm Validation
+
+on:
+  pull_request:
+    paths:
+      - 'install/helm/Chart.yaml'
+      - 'install/helm/values.yaml'
+      - 'install/helm/conf/deployment.yaml'
+      - 'install/helm/templates/**'
+      - 'install/helm/tests/test-rest-authn-provider.sh'
+      - '.github/workflows/pln69-rest-authn-provider-helm.yml'
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  rest-authn-provider-helm:
+    name: REST authn provider Helm contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pinned Helm
+        env:
+          HELM_VERSION: v3.22.0
+        run: |
+          set -euo pipefail
+          ARCHIVE="/tmp/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          curl -fsSLo "$ARCHIVE" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          curl -fsSLo "${ARCHIVE}.sha256sum" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz.sha256sum"
+          (cd /tmp && sha256sum -c "$(basename "${ARCHIVE}.sha256sum")")
+          tar -xzf "$ARCHIVE" -C /tmp
+          sudo install /tmp/linux-amd64/helm /usr/local/bin/helm
+          helm version --short
+
+      - name: Validate default-off, secret-backed render and fail-closed behavior
+        run: bash install/helm/tests/test-rest-authn-provider.sh
