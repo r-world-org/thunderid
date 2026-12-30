@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/attributecache"
+	"github.com/thunder-id/thunderid/internal/oauth/delegation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/authz"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
@@ -25,6 +26,7 @@ import (
 // authorizationCodeGrantHandler handles the authorization code grant type.
 type authorizationCodeGrantHandler struct {
 	authzService    authz.AuthorizeServiceInterface
+	delegatedAuthz  providers.AuthorizationProvider
 	tokenBuilder    tokenservice.TokenBuilderInterface
 	attributeCache  attributecache.AttributeCacheServiceInterface
 	resourceService providers.ResourceServerProvider
@@ -36,8 +38,14 @@ func newAuthorizationCodeGrantHandler(
 	tokenBuilder tokenservice.TokenBuilderInterface,
 	attributeCache attributecache.AttributeCacheServiceInterface,
 	resourceService providers.ResourceServerProvider,
+	delegatedAuthz ...providers.AuthorizationProvider,
 ) GrantHandlerInterface {
+	var delegationProvider providers.AuthorizationProvider
+	if len(delegatedAuthz) == 1 {
+		delegationProvider = delegatedAuthz[0]
+	}
 	return &authorizationCodeGrantHandler{
+		delegatedAuthz:  delegationProvider,
 		authzService:    authzService,
 		tokenBuilder:    tokenBuilder,
 		attributeCache:  attributeCache,
@@ -96,6 +104,12 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 		return nil, errResp
 	}
 
+	// A previously managed grant never falls through after a policy is removed or disabled.
+	policy, managed := delegation.Find(oauthApp.ID, oauthApp.ClientID)
+	if (managed || authCode.DelegationPolicy != "") && !policy.Matches(authCode.DelegationPolicy) {
+		return nil, delegationRefused()
+	}
+
 	// Parse authorized scopes
 	authorizedScopes := tokenservice.ParseScopes(authCode.Scopes)
 
@@ -150,6 +164,16 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 		accessTokenScopes = append(accessTokenScopes, downscopedNonOidc...)
 	}
 
+	if managed || authCode.DelegationPolicy != "" {
+		if authCode.ClientID != oauthApp.ClientID || tokenRequest.ClientID != oauthApp.ClientID ||
+			authCode.CodeChallenge == "" || authCode.CodeChallengeMethod != "S256" ||
+			len(oidcScopes) != 0 || !slices.Equal(accessTokenScopes, nonOidcScopes) ||
+			!policy.AuthorizeGrant(ctx, h.delegatedAuthz, oauthApp, targetRS, authCode.AuthorizedUserID,
+				providers.EntityCategoryUser.String(), authCode.DelegationPolicy, accessTokenScopes) {
+			return nil, delegationRefused()
+		}
+	}
+
 	// Generate access token using tokenBuilder (attributes will be filtered in BuildAccessToken)
 	userSubConfig := oauthApp.UserAccessTokenConfig()
 	accessTokenCtx := &tokenservice.AccessTokenBuildContext{
@@ -183,7 +207,8 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 
 	// Build token response
 	tokenResponse := &model.TokenResponseDTO{
-		AccessToken: *accessToken,
+		DelegationPolicy: authCode.DelegationPolicy,
+		AccessToken:      *accessToken,
 	}
 
 	// Generate ID token if 'openid' scope is present
