@@ -141,6 +141,11 @@ class V101SQLiteMigrationTest(unittest.TestCase):
         self.assertEqual(runtime.execute("SELECT COUNT(*) FROM SESSION").fetchone()[0], 1)
         self.assertEqual(runtime.execute("SELECT COUNT(*) FROM SESSION_PARTICIPANT").fetchone()[0], 1)
         self.assertEqual(
+            runtime.execute('SELECT OU_ID FROM SESSION_PARTICIPANT').fetchone()[0],
+            "",
+            "the v1.0.1 participant table has no OU column; migration must not invent one",
+        )
+        self.assertEqual(
             runtime.execute("SELECT IDLE_EXPIRES_AT FROM SESSION").fetchone()[0],
             "0001-01-01 00:00:00",
         )
