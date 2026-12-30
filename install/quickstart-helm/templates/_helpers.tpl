@@ -27,8 +27,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "thunderid-quickstart.image" -}}
-{{- if not .Values.image.digest -}}
-{{- fail "image.digest is required; pin the combined Quickstart image by immutable digest" -}}
+{{- if not (regexMatch "^sha256:[a-fA-F0-9]{64}$" .Values.image.digest) -}}
+{{- fail "image.digest must be sha256:<64 hex chars> for the immutable combined Quickstart image" -}}
 {{- end -}}
 {{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
 {{- end -}}
