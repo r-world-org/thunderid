@@ -6,4 +6,4 @@ name: thunderid-quickstart
 description: Helm chart for the combined ThunderID Quickstart Data Plane and Control Plane
 type: application
 version: 0.1.0
-appVersion: "2.0.0"
+appVersion: "2.0.0-m3"
