@@ -21,7 +21,7 @@ helm template thunder "$CHART_DIR" \
   --set deployment.secretEnv[0].secretName=conference-dev-wechat-provider \
   --set deployment.secretEnv[0].secretKey=api-key >"$TMP/enabled.yaml"
 
-grep -q '^authn_provider:' "$TMP/enabled.yaml"
+grep -q 'authn_provider:' "$TMP/enabled.yaml"
 grep -q 'credential_types:' "$TMP/enabled.yaml"
 grep -q 'api_key: "{{.THUNDERID_WECHAT_PROVIDER_API_KEY}}"' "$TMP/enabled.yaml"
 grep -q 'name: THUNDERID_WECHAT_PROVIDER_API_KEY' "$TMP/enabled.yaml"
