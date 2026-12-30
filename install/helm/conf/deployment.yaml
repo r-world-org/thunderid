@@ -651,3 +651,37 @@ notification:
 
 declarative_resources:
   enabled: {{ .Values.declarativeResources.enabled }}
+
+{{- /* REST authentication provider. Keep the API key in an existing Secret-backed env var. */}}
+{{- $authnProvider := default dict .Values.configuration.authnProvider }}
+{{- $restAuthn := default dict $authnProvider.rest }}
+{{- if $restAuthn.enabled }}
+{{- if not $restAuthn.baseUrl }}
+{{- fail "configuration.authnProvider.rest.baseUrl is required when REST authentication provider is enabled" }}
+{{- end }}
+{{- if not $restAuthn.credentialTypes }}
+{{- fail "configuration.authnProvider.rest.credentialTypes must contain at least one credential key when REST authentication provider is enabled" }}
+{{- end }}
+{{- $apiKeySecretEnvFound := false }}
+{{- range .Values.deployment.secretEnv }}
+{{- if eq .name "THUNDERID_WECHAT_PROVIDER_API_KEY" }}
+{{- $apiKeySecretEnvFound = true }}
+{{- end }}
+{{- end }}
+{{- if not $apiKeySecretEnvFound }}
+{{- fail "deployment.secretEnv must source THUNDERID_WECHAT_PROVIDER_API_KEY from an existing Kubernetes Secret when configuration.authnProvider.rest is enabled" }}
+{{- end }}
+
+authn_provider:
+  rest:
+    enabled: true
+    credential_types:
+{{- range $restAuthn.credentialTypes }}
+      - {{ . | quote }}
+{{- end }}
+    base_url: {{ $restAuthn.baseUrl | quote }}
+    timeout: {{ $restAuthn.timeout | int }}
+    correlation_id_header: {{ $restAuthn.correlationIdHeader | quote }}
+    security:
+      api_key: {{ "{{.THUNDERID_WECHAT_PROVIDER_API_KEY}}" | quote }}
+{{- end }}
