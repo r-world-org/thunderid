@@ -11,6 +11,8 @@ server:
       jwks_url: "https://localhost:8090/oauth2/jwks"
       audience: "{{ .Values.planes.cp.publicUrl }}"
       ca_cert_file: "config/certs/server.cert"
+    mcp:
+      audience: "{{ trimSuffix "/" .Values.planes.cp.publicUrl }}/mcp"
     token_revocation:
       enabled: false
 
