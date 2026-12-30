@@ -55,6 +55,6 @@ Before a production rollout, render against the exact current release values and
 - PLN-87 Envoy sidecar, its three volume mounts, and the existing externally managed thunder-pln87-private-tls:8443 Service selector/port;
 - existing OpenChoreo Control application and Backstage OIDC declarative-resource Secret mounts on the DP application resources path;
 - the existing DP database/certs/secrets PVCs or their approved migrated target claims;
-- no unapproved changes to the DP issuer, Owner OAuth client, scopes, or current routes.
+- no unapproved changes to the DP issuer, Owner OAuth client, scopes, or current routes; the PLN-87 /mac-owner/mcp route remains separate and unchanged.
 
-The chart does not itself perform the production migration, switch the Owner Agentgateway route, or deploy to the cluster.
+The chart does not itself perform the production migration, create the separate ThunderID CP management-MCP route, or deploy to the cluster. Preserve the existing PLN-87 /mac-owner/mcp route to r-pln87-central-pep; it is a separate Mac Owner PEP flow and must not be repointed to ThunderID CP.
