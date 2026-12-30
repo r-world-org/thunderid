@@ -50,6 +50,7 @@ jobs:
           NATIVE_ARCH: ${{ matrix.native_arch }}
         run: |
           set -euo pipefail
+          test "$GITHUB_WORKFLOW_REF" = "r-world-org/thunderid/.github/workflows/pln87-pinned-candidate-release.yml@refs/heads/main"
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$IMAGE_TAG" =~ ^1\.0\.[0-9]+-pln87\.[0-9a-f]{8}$ ]]
           test "$(uname -m)" = "$NATIVE_ARCH"
