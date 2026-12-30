@@ -1,0 +1,59 @@
+# ThunderID Quickstart Helm chart
+
+This chart deploys the **official combined Quickstart image**. The Data Plane and Control Plane run in one Pod and one container, as required by the current Quickstart package: the CP reaches the DP through localhost, and the setup process establishes their shared TLS and management-key relationship.
+
+The chart exposes separate Services for DP (8090) and CP (8095). It also supports additional sidecars, volumes, mounts and Services so an existing PLN-87 Envoy sidecar can remain in the same Pod without changing its 8443 endpoint.
+
+## Important architecture and safety constraints
+
+- Pin image.digest to an immutable combined Quickstart image. The existing Gateway-only image is not supported by this chart.
+- Keep replicaCount: 1. The package uses local SQLite databases and two co-located processes.
+- Do not split DP and CP into separate Deployments or Pods.
+- The setup Job is a pre-install hook only. Normal Helm upgrades do not rerun setup.
+- The persistent setup marker is stored on the DP database PVC. Reinstalling the release against retained PVCs skips setup.
+- DP and CP deployment files are rendered from the Quickstart configuration templates. The DP public URL must be the exact existing issuer origin; CP's trusted issuer must match it. CP uses the in-Pod DP JWKS URL at https://localhost:8090/oauth2/jwks.
+- The DP-to-CP management key is read from an existing Secret. Only its SHA-256 digest is rendered into the DP ConfigMap. Do not put plaintext credentials in values files.
+- Gateway key rotation is a separate operation: updating the Secret and hash alone is not sufficient because the matching key is also persisted in the CP gateway record.
+- Existing production data must be migrated and restored into the target DP/CP database PVCs before installing this chart. If a DB claim is empty, the setup Job seeds it from the image's default Quickstart database files. It never overwrites a populated claim.
+
+## Migration boundary
+
+Use the conversion candidate in [PR #29](https://github.com/r-world-org/thunderid/pull/29) to create:
+
+- dp/{configdb,entitydb,runtime_persistent,runtime_transient}.db
+- cp/{configdb,entitydb}.db
+
+The same Config/Entity identity seed must exist on both planes; runtime DBs are DP-only. Restore these into new target PVCs and keep the original v1.0.1 PVCs untouched for rollback. The chart deliberately does not run a database migration automatically.
+
+For the current production release, the old thunder-database-pvc is the migration source, not the new Quickstart target DP database claim. Reuse of existing DP certificate and secret PVCs is supported through existingClaim.
+
+## Required values
+
+At minimum provide:
+
+- image.digest: immutable digest of the combined Quickstart image.
+- planes.dp.publicUrl and planes.cp.publicUrl: externally reachable HTTPS origins.
+- gatewayKey.secretName, gatewayKey.secretKey, and the matching 64-character gatewayKey.sha256.
+- admin.passwordSecret.name/key: existing Secret reference for the Quickstart admin account.
+- Database/certificate PVC names or allow the chart to create retained PVCs.
+
+See values-production-example.yaml for the current Thunder release naming and PLN-87 sidecar preservation wiring. It contains placeholders for release-specific origins, digests, and the gateway key hash.
+
+## Install and inspect
+
+~~~bash
+helm lint ./install/quickstart-helm
+helm template thunder ./install/quickstart-helm \
+  --namespace thunder \
+  -f ./install/quickstart-helm/values-production-example.yaml
+~~~
+
+Before a production rollout, render against the exact current release values and verify that the output retains:
+
+- Deployment name thunder-deployment and labels selected by the existing services;
+- DP Service thunder-service:8090;
+- PLN-87 Envoy sidecar, its three volume mounts, and thunder-pln87-private-tls:8443;
+- the existing DP database/certs/secrets PVCs or their approved migrated target claims;
+- no unapproved changes to the DP issuer, Owner OAuth client, scopes, or current routes.
+
+The chart does not itself perform the production migration, switch the Owner Agentgateway route, or deploy to the cluster.
