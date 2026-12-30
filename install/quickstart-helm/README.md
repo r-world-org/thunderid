@@ -25,6 +25,8 @@ Use the conversion candidate in [PR #29](https://github.com/r-world-org/thunderi
 
 The same Config/Entity identity seed must exist on both planes; runtime DBs are DP-only. Restore these into new target PVCs and keep the original v1.0.1 PVCs untouched for rollback. The chart deliberately does not run a database migration automatically.
 
+When `persistence.requirePrepopulated=true`, Quickstart uses the explicit migrated-bootstrap mode. It verifies all six SQLite files before setup, retains existing default resources by exact native identity lookup, and uses native create/validation only for missing non-identity defaults. Existing Flow versions, applications, credentials, organization units, membership/role assignments, and global configuration/translation overlays are not replayed or reset. Missing foundational identities, ambiguous references, lookup errors, and an already-present CP sign-in or gateway fail closed. The native dependency guard is unchanged. The new CP sign-in and gateway are the standard Quickstart resources; review their permissions and verify existing Business/Personal OAuth before production adoption. New global configuration overlays (including CORS) must be explicitly reconciled without overwriting existing policy. An interrupted migration must be retried from a separate pristine migrated copy, not by resetting existing credentials or replaying setup against live storage.
+
 For the current production release, the old thunder-database-pvc is the migration source, not the new Quickstart target DP database claim. Reuse of existing DP certificate and secret PVCs is supported through existingClaim.
 
 ## Required values

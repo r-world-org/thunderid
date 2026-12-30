@@ -525,6 +525,11 @@ func (s *importService) importResources(
 	}
 
 	options := withImportDefaults(request.Options)
+	if request.PreserveExisting && (!security.IsRuntimeContext(ctx) || request.Managed || request.DryRun ||
+		options.IsUpsertEnabled() || options.IsContinueOnErrorEnabled() || len(request.Deletions) != 0 || len(request.SharingRemovals) != 0 ||
+		request.ProjectID != "" || options.ThroughDefaultGateway || options.ForceSharingEdits) {
+		return nil, &ErrorInvalidImportRequest
+	}
 	ctx = withForcedSharingEdits(ctx, options)
 	ctx = withManagedImport(ctx, request)
 	if options.Target == importTargetFile {
@@ -568,6 +573,17 @@ func (s *importService) importResources(
 	orderedDocs := orderDocumentsByDependencies(docs)
 
 	for _, doc := range orderedDocs {
+		if request.PreserveExisting {
+			if outcome, decided := s.preserveMigratedDefault(ctx, doc); decided {
+				results = append(results, outcome)
+				if outcome.Status == statusSuccess {
+					imported++
+					continue // Do not run sharing, role/group linking or any write for retained rows.
+				}
+				failed++
+				break // Migration bootstrap is fail closed, regardless of caller options.
+			}
+		}
 		originalFlowID := ""
 		if doc.ResourceType == resourceTypeFlow {
 			var flowReq providers.CompleteFlowDefinition

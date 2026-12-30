@@ -141,7 +141,7 @@ jobs:
         if: inputs.distribution == 'quickstart'
         run: |
           set -euo pipefail
-          (cd backend && go test -count=1 ./internal/system/security ./internal/user ./internal/group ./internal/role ./cmd/cpserver/...)
+          (cd backend && go test -count=1 ./internal/system/security ./internal/system/bootstrap ./internal/system/importer ./internal/user ./internal/group ./internal/role ./cmd/server/... ./cmd/cpserver/...)
           python3 backend/scripts/test_upgrade_v101_sqlite_cpdp.py
           bash quickstart/tests/test_bootstrap_key.sh
           bash quickstart/tests/test_setup_marker.sh

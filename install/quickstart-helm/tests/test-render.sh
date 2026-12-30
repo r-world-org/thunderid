@@ -35,6 +35,9 @@ grep -q 'dp-applications-dir' "$TMP/rendered.yaml"
 grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-control.yaml' "$TMP/rendered.yaml"
 grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/backstage-oidc.yaml' "$TMP/rendered.yaml"
 grep -q 'QUICKSTART_SETUP_MARKER' "$TMP/rendered.yaml"
+grep -A1 'name: QUICKSTART_MIGRATED_BOOTSTRAP' "$TMP/rendered.yaml" | grep -q 'value: "true"'
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set persistence.requirePrepopulated=false > "$TMP/fresh.yaml"
+grep -A1 'name: QUICKSTART_MIGRATED_BOOTSTRAP' "$TMP/fresh.yaml" | grep -q 'value: "false"'
 grep -q 'management_api_key_hash' "$TMP/rendered.yaml"
 grep -q 'audience: "https://admin.example.test/mcp"' "$TMP/rendered.yaml"
 grep -q 'DP database claim is empty but persistence.requirePrepopulated=true' "$TMP/rendered.yaml"
@@ -75,11 +78,11 @@ helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" -f "$TMP
 helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" -f "$TMP/delegation.yaml" --show-only templates/configmap.yaml > "$TMP/upgrade-delegated-config.yaml"
 ruby -ryaml -e '
   config = ->(path) {
-    data = YAML.safe_load_file(path).fetch("data")
+    data = YAML.safe_load(File.read(path)).fetch("data")
     %w[dp-deployment.yaml cp-deployment.yaml].map { |name| YAML.safe_load(data.fetch(name)) }
   }
   default_dp, default_cp = config.call(ARGV[0])
-  expected = YAML.safe_load_file(ARGV[3]).fetch("configuration").fetch("oauth").fetch("delegatedApplications")
+  expected = YAML.safe_load(File.read(ARGV[3])).fetch("configuration").fetch("oauth").fetch("delegatedApplications")
   abort "default must not render a delegation policy" if default_dp.fetch("oauth", {}).key?("delegated_applications")
   ARGV[1, 2].each do |path|
     dp, cp = config.call(path)
