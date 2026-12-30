@@ -1,63 +1,52 @@
-# Helm deployment contract for the v2 Quickstart CP/DP pair
+# Helm deployment contract for the v2 Quickstart pair
 
-This document defines the deployment shape enabled by the persistent setup marker and read-only gateway-key support. It is a design contract, not a chart or production deployment.
+The official Quickstart release image contains both planes in **one container and one Pod**. This is intentional: the Control Plane reaches the Data Plane at `localhost`, both planes share the Quickstart TLS trust relationship, and `setup.sh` initializes them as one coordinated unit. Do not split CP and DP into separate Deployments unless the upstream Quickstart package is explicitly redesigned for cross-Pod DNS, TLS and bootstrap.
 
 ## Workload topology
 
-Use the already-published combined Quickstart image by immutable digest, but run the planes as separate Kubernetes Deployments:
+- One Kubernetes Deployment runs the immutable combined Quickstart image.
+- The image entrypoint is overridden to `./start.sh` after setup; `start.sh` launches both `dp/start.sh` and `cp/start-cp.sh` in the same container.
+- A one-time Kubernetes setup Job runs `./setup.sh` with the same persistent mounts and the same `QUICKSTART_SETUP_MARKER` path. The main Deployment starts only after the Job succeeds.
+- The Pod exposes two named ports: DP 8090 and CP 8095. Publish them through separate Services so routing and policy remain plane-specific.
+- The existing PLN-87 Envoy sidecar remains in this same Pod and retains its 8443 port, ConfigMap, server TLS Secret, client-CA ConfigMap and Service.
 
-- A one-time setup Job mounts all DP and CP persistence/config volumes and runs `./setup.sh`. It must run only when both persistent setup markers are absent. It writes the DP marker under the DP database PVC and a CP marker under the CP database PVC after setup succeeds.
-- The DP Deployment uses the same image with command `./dp/start.sh`, exposes 8090, and mounts only DP persistence.
-- The CP Deployment uses the same image with command `./cp/start-cp.sh`, exposes 8095, and mounts only CP persistence.
-- Both Deployments use the same image digest and the same initial Config/Entity database seed. Runtime Persistent and Runtime Transient databases are DP-only.
+## Persistence and adoption
 
-This avoids running both servers in one long-lived pod and allows independent probes, Services, resource limits and rollout control.
+The combined pack uses these paths:
 
-## Persistence
-
-| Plane | Volume | Mount path |
+| Plane | Data | Container path |
 |---|---|---|
-| DP | Config DB | `/opt/thunderid-quickstart/dp/database/configdb.db` (directory mount) |
+| DP | Config DB | `/opt/thunderid-quickstart/dp/database/configdb.db` |
 | DP | Entity DB | `/opt/thunderid-quickstart/dp/database/entitydb.db` |
 | DP | Runtime Persistent | `/opt/thunderid-quickstart/dp/database/runtime_persistent.db` |
 | DP | Runtime Transient | `/opt/thunderid-quickstart/dp/database/runtime_transient.db` |
-| DP | TLS/signing certificates | `/opt/thunderid-quickstart/dp/config/certs` |
+| DP | TLS/signing/encryption material | `/opt/thunderid-quickstart/dp/config/certs` |
 | DP | Direct-auth secrets | `/opt/thunderid-quickstart/dp/config/secrets` |
 | CP | Config DB | `/opt/thunderid-quickstart/cp/database/configdb.db` |
 | CP | Entity DB | `/opt/thunderid-quickstart/cp/database/entitydb.db` |
-| CP | TLS/signing/encryption keys | `/opt/thunderid-quickstart/cp/config/certs` |
+| CP | TLS/signing/encryption material | `/opt/thunderid-quickstart/cp/config/certs` |
 
-The setup Job must mount both DP and CP PVC sets. The DP TLS server certificate/key are copied to the CP certificate directory by the Quickstart setup contract; CP-specific signing/encryption material remains in the CP certificate PVC.
+For production adoption, mount the existing DP database, certificate and secret PVCs at their corresponding DP paths. Add a separate CP database PVC and CP certificate PVC. The migration utility in PR #29 must pre-populate DP and CP DB claims before the setup Job runs. Do not initialize CP from a fresh default DB when migrating an existing identity store.
 
-## Setup lifecycle
+The Quickstart setup marker must live on persistent storage. The recommended marker is `/opt/thunderid-quickstart/dp/database/.quickstart-setup-done`, passed through `QUICKSTART_SETUP_MARKER` to both the setup Job and main Deployment. The setup Job must not run again on ordinary pod restarts or image rollouts.
 
-- Set `QUICKSTART_SETUP_MARKER` to a persistent marker on the DP DB PVC for the setup Job and DP start.
-- Set the same variable to a marker on the CP DB PVC for CP start. The setup Job writes both markers only after both planes finish setup successfully.
-- The setup Job checks both markers before running. If both exist, it exits without re-running setup.
-- DP and CP Deployments run their respective start scripts and never run setup.
-- On upgrade, setup must not be re-run against an existing database unless an explicit migration job is being executed.
+## Deployment configuration and gateway key
 
-## Gateway key and configuration
-
-- The gateway management key is generated/stored by ESO or another Secret Manager and mounted only into the setup Job/CP bootstrap as a Secret reference.
-- The matching SHA-256 hash is rendered into the DP deployment ConfigMap. The hash is not a credential, but must be derived from the same secret version.
-- Set `QUICKSTART_CONFIG_READONLY=true`; setup verifies the mounted hash and fails on mismatch instead of rewriting a read-only ConfigMap.
+- Mount DP and CP `deployment.yaml` from a ConfigMap built from the Quickstart package's deployment templates.
+- Set the DP public URL to the existing production issuer origin; set CP's trusted issuer/JWKS to that exact DP origin and its audience to the existing Owner resource audience.
+- Generate the CP-to-DP management key in ESO or another Secret Manager. Inject it only into the setup Job as `QUICKSTART_GATEWAY_KEY`.
+- Render its SHA-256 digest into DP `deployment.yaml` as `server.security.management_api_key_hash`.
+- Set `QUICKSTART_GATEWAY_KEY_HASH` and `QUICKSTART_CONFIG_READONLY=true`; bootstrap verifies the Secret/hash pair and never rewrites a read-only ConfigMap.
 - Never place the plaintext key in Helm values, ConfigMaps, Git, logs or command-line arguments.
 
-## Services and sidecars
+## Services and routing
 
-- Preserve the existing DP Service name/port 8090 and OAuth issuer route.
-- Add a separate CP ClusterIP Service on 8095 for native management MCP and CP APIs.
-- Preserve the existing PLN-87 TLS Envoy container, its config/server/client-CA mounts, its dedicated 8443 Service and current routes. The chart must support explicit `extraContainers`, `extraVolumes` and an additional Service selector/port, or render the existing sidecar natively.
-- Do not remove or silently recreate the sidecar as part of the first CP/DP adoption.
-
-## OAuth and Owner route
-
-- DP remains the issuer and JWKS source at the existing `https://auth.rnow.online` origin.
-- CP trusted issuer uses that issuer/JWKS and the exact existing Owner resource audience. Do not create a new OAuth client, widen scopes or change the Owner subject.
-- The Mac Owner Agentgateway route must target CP 8095, while existing DP/OAuth and PLN-87 routes remain unchanged.
-- Validate the exact signed Owner token against CP in isolation before switching the live Owner backend.
+- Keep the existing DP Service name and port 8090 so current OAuth, JWKS and DP routes do not move.
+- Add a separate CP ClusterIP Service on 8095 for the native management APIs and MCP.
+- Preserve the existing PLN-87 Envoy sidecar and the `thunder-pln87-private-tls` Service on 8443 without changing its selectors or mount names.
+- The Owner Agentgateway route may move to CP 8095 only after the exact existing Owner token has passed isolated issuer, audience, signature, authorization and native MCP tests.
+- Existing DP and PLN-87 routes must remain unchanged.
 
 ## Rollout and rollback
 
-Before production adoption, render with the existing Helm release values and compare all resources. Require server-side dry-run, immutable image/chart digests, a verified SQLite online backup and restore, and a complete isolated CP/DP regression. Rollback must restore the exact previous image, Helm revision, original four DP SQLite DBs, existing CP/DP config, and PLN-87 sidecar/service state.
+Before production adoption, render the chart using the exact existing release values and compare the rendered Deployment, Services, PVCs, ConfigMaps, Secrets and sidecar mounts. Require server-side dry-run, immutable image/chart digests, SQLite backup/restore, isolated CP/DP regression and an exact rollback rehearsal to the current image, Helm revision and original PVCs.
