@@ -429,7 +429,7 @@ overrides:
 packageExtensionsChecksum: sha256-7EyWhva5Lcamo6pe18OzfUc27A7xbWt39+G/ofluF9k=
 
 patchedDependencies:
-  '@docusaurus/bundler@3.9.2': 8617d068de76aa59cb9d9ba49b3eda0976af6788391112e1dcb06a89fc28d012
+  '@docusaurus/bundler@3.9.2': c0fb7f7d8448c6efe190b3dcdb6d91ab2fb839797e067789dfb5d5f48f5f9edd
   domutils@4.1.2: 8b8efdc8cde393191f816a4320817a5960b275943499cba21647e7f00e848a22
   html-webpack-plugin@5.6.7: 832bd2741ba0e76dd9bc212130b86054be8c1e064c74950e5f7d49a00f3cd7e3
   minimatch@3.1.5: a89e21ec562a8b6f9518efbabebe9ff551bb3eb5ac4bda0a9319af165e2a9ccf
@@ -16146,7 +16146,7 @@ snapshots:
       - uglify-js
       - webpack-cli
 
-  '@docusaurus/bundler@3.9.2(patch_hash=8617d068de76aa59cb9d9ba49b3eda0976af6788391112e1dcb06a89fc28d012)(@swc/core@1.15.33(@swc/helpers@0.5.23))(csso@5.0.5)(esbuild@0.28.1)(lightningcss@1.32.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(typescript@5.9.3)(uglify-js@3.19.3)':
+  '@docusaurus/bundler@3.9.2(patch_hash=c0fb7f7d8448c6efe190b3dcdb6d91ab2fb839797e067789dfb5d5f48f5f9edd)(@swc/core@1.15.33(@swc/helpers@0.5.23))(csso@5.0.5)(esbuild@0.28.1)(lightningcss@1.32.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(typescript@5.9.3)(uglify-js@3.19.3)':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@docusaurus/babel': 3.9.2(@swc/core@1.15.33(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(esbuild@0.28.1)(html-minifier@5.6.4(@swc/core@1.15.33(@swc/helpers@0.5.23)))(lightningcss@1.33.0)(postcss@8.5.23)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(uglify-js@3.19.3)
@@ -16192,7 +16192,7 @@ snapshots:
   '@docusaurus/core@3.9.2(@mdx-js/react@3.0.0(@types/react@19.2.14)(react@19.2.3))(@swc/core@1.15.33(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(debug@4.4.3(supports-color@10.2.2))(esbuild@0.28.1)(html-minifier@5.6.4(@swc/core@1.15.33(@swc/helpers@0.5.23)))(lightningcss@1.33.0)(postcss@8.5.23)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(typescript@5.9.3)(uglify-js@3.19.3)':
     dependencies:
       '@docusaurus/babel': 3.9.2(@swc/core@1.15.33(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(esbuild@0.28.1)(html-minifier@5.6.4(@swc/core@1.15.33(@swc/helpers@0.5.23)))(lightningcss@1.33.0)(postcss@8.5.23)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(uglify-js@3.19.3)
-      '@docusaurus/bundler': 3.9.2(patch_hash=8617d068de76aa59cb9d9ba49b3eda0976af6788391112e1dcb06a89fc28d012)(@swc/core@1.15.33(@swc/helpers@0.5.23))(csso@5.0.5)(esbuild@0.28.1)(lightningcss@1.32.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(typescript@5.9.3)(uglify-js@3.19.3)
+      '@docusaurus/bundler': 3.9.2(patch_hash=c0fb7f7d8448c6efe190b3dcdb6d91ab2fb839797e067789dfb5d5f48f5f9edd)(@swc/core@1.15.33(@swc/helpers@0.5.23))(csso@5.0.5)(esbuild@0.28.1)(lightningcss@1.32.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(typescript@5.9.3)(uglify-js@3.19.3)
       '@docusaurus/logger': 3.9.2
       '@docusaurus/mdx-loader': 3.9.2(@swc/core@1.15.33(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(esbuild@0.28.1)(html-minifier@5.6.4(@swc/core@1.15.33(@swc/helpers@0.5.23)))(lightningcss@1.33.0)(postcss@8.5.23)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(uglify-js@3.19.3)
       '@docusaurus/utils': 3.9.2(@swc/core@1.15.33(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(esbuild@0.28.1)(html-minifier@5.6.4(@swc/core@1.15.33(@swc/helpers@0.5.23)))(lightningcss@1.33.0)(postcss@8.5.23)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@10.2.2)(uglify-js@3.19.3)
