@@ -27,7 +27,10 @@ env:
 jobs:
   build:
     name: Compile natively on ARC linux/${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: r-thunderid-main-release
+      labels: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -36,10 +39,10 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: r-gordan-ci
+            runner: r-thunderid-gordan-release
             native_arch: x86_64
           - arch: arm64
-            runner: r-org-ci
+            runner: r-thunderid-mac-release
             native_arch: aarch64
     steps:
       - name: Validate input and native runner
@@ -47,6 +50,7 @@ jobs:
           NATIVE_ARCH: ${{ matrix.native_arch }}
         run: |
           set -euo pipefail
+          test "$GITHUB_WORKFLOW_REF" = "r-world-org/thunderid/.github/workflows/pln87-pinned-candidate-release.yml@refs/heads/main"
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$IMAGE_TAG" =~ ^1\.0\.[0-9]+-pln87\.[0-9a-f]{8}$ ]]
           test "$(uname -m)" = "$NATIVE_ARCH"
