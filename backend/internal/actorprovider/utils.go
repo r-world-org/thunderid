@@ -49,6 +49,12 @@ func assembleApplication(
 		},
 	}
 
+	// The authorization executor checks the owning OU against the issuer policy.
+	// Carry the authoritative native actor OU, not an inbound attribute or default.
+	if entity != nil {
+		app.OUID = entity.OUID
+	}
+
 	entityAttrs := readEntitySystemAttributes(entity)
 	if name, ok := entityAttrs["name"].(string); ok {
 		app.Name = name
