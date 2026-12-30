@@ -1,4 +1,10 @@
-# Migrating a v1.0.1 SQLite deployment into the v2 Quickstart Data Plane
+---
+title: Migrating a v1.0.1 SQLite Deployment into the v2 Quickstart Data Plane
+docType: guide
+description: Migration boundaries, data mapping and validation requirements for moving a v1.0.1 SQLite deployment into the v2 Quickstart CP/DP architecture.
+---
+
+# Migrating a v1.0.1 SQLite Deployment into the v2 Quickstart Data Plane
 
 > **Qualification status:** the database conversion utility is an isolated migration candidate. It is not a production deployment procedure and does not qualify the v1.0.1 Helm chart for v2.
 
