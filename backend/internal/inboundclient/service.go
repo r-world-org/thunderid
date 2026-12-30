@@ -439,6 +439,17 @@ func (s *inboundClientService) DeleteInboundClientWithOAuthClientID(ctx context.
 
 func (s *inboundClientService) deleteInboundClient(ctx context.Context, entityID, oauthClientID string) error {
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		// Delete the OAuth profile explicitly instead of relying on database-specific
+		// foreign-key cascade behavior. SQLite test databases and PostgreSQL must have
+		// identical application delete/re-import semantics.
+		if _, err := s.store.GetOAuthProfileByEntityID(txCtx, entityID); err == nil {
+			if err := s.store.DeleteOAuthProfile(txCtx, entityID); err != nil &&
+				!errors.Is(err, ErrInboundClientNotFound) {
+				return err
+			}
+		} else if !errors.Is(err, ErrInboundClientNotFound) {
+			return err
+		}
 		if err := s.store.DeleteInboundClient(txCtx, entityID); err != nil {
 			return err
 		}
