@@ -68,6 +68,17 @@ for db in "$REAL"/dp/database/{configdb,entitydb,runtime_persistent,runtime_tran
           "$REAL"/cp/database/{configdb,entitydb}.db; do
     sqlite3 "$db" 'CREATE TABLE fixture (id TEXT);'
 done
+# A six-file seed from the previous contract must fail explicitly before bootstrap.
+expect_migration_failure "Missing prepopulated migration database: cp/database/runtime_persistent.db" "$TMP/migration-cp-runtime-missing.log"
+sqlite3 "$REAL/cp/database/runtime_persistent.db" 'CREATE TABLE fixture (id TEXT);'
+sqlite3 "$REAL/cp/database/entitydb.db" 'CREATE TABLE ENTITY (DEPLOYMENT_ID TEXT, ID TEXT);'
+expect_migration_failure "Migration bootstrap cannot inspect CP entity runtime state" "$TMP/migration-cp-runtime-schema.log"
+sqlite3 "$REAL/cp/database/runtime_persistent.db" 'CREATE TABLE ENTITY_RUNTIME_DATA (DEPLOYMENT_ID TEXT, ENTITY_ID TEXT);'
+sqlite3 "$REAL/cp/database/entitydb.db" "INSERT INTO ENTITY VALUES ('fixture-deployment','fixture-entity');"
+expect_migration_failure "Migration bootstrap CP entity runtime state coverage mismatch" "$TMP/migration-cp-runtime-coverage.log"
+sqlite3 "$REAL/cp/database/runtime_persistent.db" "INSERT INTO ENTITY_RUNTIME_DATA VALUES ('fixture-deployment','wrong-entity');"
+expect_migration_failure "Migration bootstrap CP entity runtime state coverage mismatch" "$TMP/migration-cp-runtime-wrong-id.log"
+sqlite3 "$REAL/cp/database/runtime_persistent.db" "UPDATE ENTITY_RUNTIME_DATA SET ENTITY_ID='fixture-entity';"
 # Schema drift or unreadable query must fail before any setup.
 expect_migration_failure "Migration bootstrap cannot inspect RESOURCE_SERVER" "$TMP/migration-query.log"
 sqlite3 "$REAL/dp/database/configdb.db" 'CREATE TABLE RESOURCE_SERVER (ID TEXT); CREATE TABLE ROLE (ID TEXT);'

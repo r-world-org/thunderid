@@ -54,6 +54,7 @@ class V101SQLiteMigrationTest(unittest.TestCase):
             );
             INSERT INTO ORGANIZATION_UNIT VALUES ('d','ou-default',NULL,'default','Default',NULL,NULL,'t0','t0');
             INSERT INTO ENTITY VALUES ('d','user-1','user','Person','ACTIVE','ou-default','{}',NULL,NULL,NULL,'t0','t0');
+            INSERT INTO ENTITY VALUES ('d','user-disabled','user','Person','DISABLED','ou-default','{}',NULL,NULL,NULL,'t0','t0');
             INSERT INTO "GROUP" VALUES ('d','group-1','ou-default','Administrators',NULL,'t0','t0');
             """,
         )
@@ -163,11 +164,21 @@ class V101SQLiteMigrationTest(unittest.TestCase):
         cp_config = sqlite3.connect(output / "cp" / "configdb.db")
         cp_entity = sqlite3.connect(output / "cp" / "entitydb.db")
         self.assertEqual(cp_config.execute('SELECT COUNT(*) FROM ROLE_ASSIGNMENT').fetchone()[0], 2)
-        self.assertEqual(cp_entity.execute('SELECT COUNT(*) FROM ENTITY').fetchone()[0], 1)
+        self.assertEqual(cp_entity.execute('SELECT COUNT(*) FROM ENTITY').fetchone()[0], 2)
         self.assertEqual(
             cp_entity.execute('SELECT ID FROM ENTITY').fetchone()[0],
             entity.execute('SELECT ID FROM ENTITY').fetchone()[0],
         )
+        self.assertEqual(set(report["output"]["cp"]), {"configdb", "entitydb", "runtime_persistent"})
+        cp_runtime = sqlite3.connect(output / "cp" / "runtime_persistent.db")
+        state = "SELECT ENTITY_ID, STATE FROM ENTITY_RUNTIME_DATA ORDER BY ENTITY_ID"
+        self.assertEqual(cp_runtime.execute(state).fetchall(), runtime.execute(state).fetchall())
+        self.assertEqual(cp_runtime.execute(state).fetchall(), [("user-1", "ACTIVE"), ("user-disabled", "DISABLED")])
+        self.assertEqual(cp_runtime.execute("SELECT COUNT(*) FROM SESSION").fetchone()[0], 0)
+        self.assertEqual(cp_runtime.execute("SELECT COUNT(*) FROM SESSION_PARTICIPANT").fetchone()[0], 0)
+        self.assertTrue(all(count == 0 for table, count in report["counts"]["cp_seed"]["runtime_persistent"].items() if table != "ENTITY_RUNTIME_DATA"))
+        self.assertFalse((output / "cp" / "runtime_transient.db").exists())
+        cp_runtime.close()
         cp_config.close()
         cp_entity.close()
 
