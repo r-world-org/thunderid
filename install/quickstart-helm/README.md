@@ -58,3 +58,7 @@ Before a production rollout, render against the exact current release values and
 - no unapproved changes to the DP issuer, Owner OAuth client, scopes, or current routes; the PLN-87 /mac-owner/mcp route remains separate and unchanged.
 
 The chart does not itself perform the production migration, create the separate ThunderID CP management-MCP route, or deploy to the cluster. Preserve the existing PLN-87 /mac-owner/mcp route to r-pln87-central-pep; it is a separate Mac Owner PEP flow and must not be repointed to ThunderID CP.
+
+### Existing delegated OAuth policy
+
+For an existing deployment, retain the previously authorized issuer policy list under the same `configuration.oauth.delegatedApplications` Helm values key. The chart renders the list verbatim only in the Data Plane `oauth.delegated_applications` configuration. An empty list omits the policy, preserving default behavior. Preserve each application's identity, organization unit, resource and permission ceiling; do not put credentials into values. The Control Plane configuration is unchanged. Verify both Business and Personal authorization-code and refresh flows on a migrated copy before adoption; do not infer acceptance from chart rendering.
