@@ -26,21 +26,20 @@ env:
 
 jobs:
   build:
-    name: Build native linux/${{ matrix.arch }}
+    name: Compile natively on ARC linux/${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: r-gordan-ci
             native_arch: x86_64
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: r-org-ci
             native_arch: aarch64
     steps:
       - name: Validate input and native runner
@@ -71,6 +70,119 @@ jobs:
           git ls-remote --exit-code --tags origin "refs/tags/v$IMAGE_TAG" || rc=$?
           test "$rc" -eq 2
 
+      - name: Check existing runner toolchain without privilege changes
+        run: |
+          set -euo pipefail
+          for tool in bash git make gcc g++ python3 sqlite3 zip unzip openssl; do
+            command -v "$tool" || { echo "::error::ARC runner missing required tool: $tool"; exit 1; }
+          done
+
+      - name: Set up Go from the pinned source
+        uses: ./.github/actions/setup-go
+
+      - name: Set up source-pinned pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          version: 11.21.0
+          run_install: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.20.0'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Compile frontend and native backend and package server distribution
+        env:
+          ARCH: ${{ matrix.arch }}
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.arch')" = "$(if [[ "$ARCH" == amd64 ]]; then echo x64; else echo arm64; fi)"
+          test "$(go env GOHOSTARCH)" = "$ARCH"
+          test "$(pnpm --version)" = "$(node -p 'require("./package.json").devEngines.packageManager.version')"
+          ./build.sh build_frontend
+          ./build.sh build_backend linux "$ARCH"
+          version="$(tr -d '[:space:]' < version.txt)"
+          suffix=arm64
+          if [[ "$ARCH" == amd64 ]]; then suffix=x64; fi
+          archive="thunderid-${version#v}-linux-$suffix.zip"
+          test -s "target/dist/$archive"
+          mkdir -p "$RUNNER_TEMP/distribution"
+          cp "target/dist/$archive" "$RUNNER_TEMP/distribution/"
+          cd "$RUNNER_TEMP/distribution"
+          sha256sum "$archive" > SHA256SUMS
+          python3 - "$archive" "$ARCH" <<'PY'
+          import sys, zipfile, struct
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              candidates = [p for p in z.namelist() if p.endswith('/thunderid')]
+              assert len(candidates) == 1, candidates
+              with z.open(candidates[0]) as binary:
+                  header = binary.read(20)
+              assert header[:5] == b'\x7fELF\x02' and header[5] == 1
+              assert struct.unpack_from('<H', header, 18)[0] == {'amd64': 62, 'arm64': 183}[sys.argv[2]]
+          PY
+          printf '%s\n' "$SOURCE_SHA" > source-sha.txt
+          printf '%s\n' "$ARCH" > architecture.txt
+          printf '%s\n' "$GITHUB_RUN_ID" > run-id.txt
+
+      - name: Archive verified native ARC distribution
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pln87-thunderid-dist-${{ matrix.arch }}
+          path: ${{ runner.temp }}/distribution/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  package:
+    name: Package native ARC distribution linux/${{ matrix.arch }} (no source compilation)
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            native_arch: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            native_arch: aarch64
+    steps:
+      - name: Checkout pinned release Dockerfile
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Download exact architecture distribution from this run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: pln87-thunderid-dist-${{ matrix.arch }}
+          path: ${{ runner.temp }}/distribution
+
+      - name: Verify native architecture, source and archive digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          NATIVE_ARCH: ${{ matrix.native_arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$NATIVE_ARCH"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          cd "$RUNNER_TEMP/distribution"
+          test "$(cat source-sha.txt)" = "$SOURCE_SHA"
+          test "$(cat architecture.txt)" = "$ARCH"
+          test "$(cat run-id.txt)" = "$GITHUB_RUN_ID"
+          sha256sum --strict -c SHA256SUMS
+          mkdir -p "$RUNNER_TEMP/docker-context"
+          cp thunderid-*-linux-*.zip "$RUNNER_TEMP/docker-context/"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e
 
@@ -85,7 +197,8 @@ jobs:
         id: image
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
-          context: .
+          context: ${{ runner.temp }}/docker-context
+          file: .github/docker/Dockerfile.release
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=ghcr.io/r-world-org/thunderid,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.revision=${{ inputs.source_sha }}
@@ -117,7 +230,7 @@ jobs:
 
   publish:
     name: Verify and publish candidate manifest
-    needs: build
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
