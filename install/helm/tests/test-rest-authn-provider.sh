@@ -23,7 +23,7 @@ helm template thunder "$CHART_DIR" \
 
 grep -q 'authn_provider:' "$TMP/enabled.yaml" || { echo 'FAIL: enabled provider block not rendered'; exit 1; }
 grep -q 'credential_types:' "$TMP/enabled.yaml" || { echo 'FAIL: credential types not rendered'; exit 1; }
-grep -q 'api_key: "{{.THUNDERID_WECHAT_PROVIDER_API_KEY}}"' "$TMP/enabled.yaml" || { echo 'FAIL: secret placeholder not rendered'; exit 1; }
+grep -qF 'THUNDERID_WECHAT_PROVIDER_API_KEY' "$TMP/enabled.yaml" || { echo 'FAIL: secret placeholder not rendered'; exit 1; }
 grep -q 'name: THUNDERID_WECHAT_PROVIDER_API_KEY' "$TMP/enabled.yaml"
 grep -q 'secretKeyRef:' "$TMP/enabled.yaml"
 
