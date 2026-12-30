@@ -11,6 +11,11 @@ on:
   #   - cron: '30 6 * * 5'
   workflow_dispatch:
     inputs:
+      source_ref:
+        description: 'Exact source branch to build (defaults to the legacy release branch)'
+        required: false
+        type: string
+        default: 'release'
       version:
         description: 'Release version to build (e.g. v1.0.0-beta3). Overrides bump_type and use_existing_version.'
         required: false
@@ -76,7 +81,7 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.THUNDER_AUTOMATION_BOT }}
-          ref: ${{ env.RELEASE_BRANCH }}
+          ref: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
 
       - name: 📝 Determine Release Version
         id: get_version
@@ -146,6 +151,16 @@ jobs:
           echo "prerelease=$PRERELEASE" >> $GITHUB_OUTPUT
           echo "run_performance_test=$RUN_PERF_TEST" >> $GITHUB_OUTPUT
           echo "commit_version=$COMMIT_VERSION" >> $GITHUB_OUTPUT
+
+      - name: ✅ Validate Release Source Ref
+        env:
+          SOURCE_REF: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
+        run: |
+          if ! [[ "$SOURCE_REF" =~ ^(release|1\\.0\\.x)$ ]]; then
+            echo "❌ Unsupported release source ref: $SOURCE_REF"
+            exit 1
+          fi
+          echo "✅ Building exact source ref: $SOURCE_REF"
 
       - name: ✅ Validate Release Version
         run: |
@@ -280,7 +295,7 @@ jobs:
       - name: 📥 Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_BRANCH }}
+          ref: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
 
       - name: ⚙️ Set up Go Environment
         uses: ./.github/actions/setup-go
@@ -319,7 +334,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ env.RELEASE_BRANCH }}
+          ref: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
 
       - name: ⚙️ Set up Go Environment
         uses: ./.github/actions/setup-go
@@ -603,7 +618,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ env.RELEASE_BRANCH }}
+          ref: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
 
       - name: ⚙️ Setup Samples Environment
         uses: ./.github/actions/setup-samples-environment
@@ -636,7 +651,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ env.RELEASE_BRANCH }}
+          ref: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
 
       - name: 📥 Download Backend Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -912,7 +927,7 @@ jobs:
       - name: 📥 Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_BRANCH }}
+          ref: ${{ inputs.source_ref || env.RELEASE_BRANCH }}
 
       - name: ⚡ Trigger Performance Test Workflows
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
