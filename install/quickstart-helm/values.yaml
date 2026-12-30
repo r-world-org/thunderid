@@ -13,6 +13,10 @@ image:
 
 replicaCount: 1
 
+persistence:
+  # Set true when adopting existing data: empty DB claims must fail rather than seed default data.
+  requirePrepopulated: false
+
 planes:
   dp:
     publicUrl: ""
