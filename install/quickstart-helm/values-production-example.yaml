@@ -69,7 +69,27 @@ extraContainers:
       capabilities:
         drop: ["ALL"]
 
+extraVolumeMounts:
+  - name: openchoreo-control-application
+    mountPath: /opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-control.yaml
+    subPath: openchoreo-control.yaml
+    readOnly: true
+  - name: backstage-oidc-application
+    mountPath: /opt/thunderid-quickstart/dp/config/resources/applications/backstage-oidc.yaml
+    subPath: backstage-oidc.yaml
+    readOnly: true
+
 extraVolumes:
+  - name: openchoreo-control-application
+    secret:
+      secretName: r-openchoreo-control-chatgpt-application
+      defaultMode: 288
+  - name: backstage-oidc-application
+    secret:
+      secretName: rw1199-backstage-oidc-application-rnow-v3
+      items:
+        - key: backstage-oidc.yaml
+          path: backstage-oidc.yaml
   - name: pln87-private-tls-config
     configMap:
       name: r-pln87-private-tls-envoy
