@@ -48,9 +48,20 @@ if [[ "${QUICKSTART_MIGRATED_BOOTSTRAP:-false}" == "true" ]]; then
     done
     # The CP sign-in import creates three native resources. Refuse any existing one; rerun only
     # from the original migrated copy if setup was interrupted, not by resetting its permissions.
-    [[ "$(sqlite3 -readonly dp/database/configdb.db "SELECT COUNT(*) FROM RESOURCE_SERVER WHERE ID='01900000-0000-7000-8000-000000000021'")" == 0 ]]
-    [[ "$(sqlite3 -readonly dp/database/configdb.db "SELECT COUNT(*) FROM ROLE WHERE ID='01900000-0000-7000-8000-0000000000f6'")" == 0 ]]
-    [[ "$(sqlite3 -readonly dp/database/entitydb.db "SELECT COUNT(*) FROM ENTITY WHERE ID='01900000-0000-7000-8000-0000000000f2'")" == 0 ]]
+    assert_migration_resource_absent() {
+        local database="$1" resource="$2" id="$3" count
+        if ! count="$(sqlite3 -readonly "$database" "SELECT COUNT(*) FROM $resource WHERE ID='$id'")"; then
+            echo "Migration bootstrap cannot inspect $resource $id in $database" >&2
+            exit 1
+        fi
+        if [[ "$count" != 0 ]]; then
+            echo "Migration bootstrap refuses existing $resource $id in $database (count=$count)" >&2
+            exit 1
+        fi
+    }
+    assert_migration_resource_absent dp/database/configdb.db RESOURCE_SERVER 01900000-0000-7000-8000-000000000021
+    assert_migration_resource_absent dp/database/configdb.db ROLE 01900000-0000-7000-8000-0000000000f6
+    assert_migration_resource_absent dp/database/entitydb.db ENTITY 01900000-0000-7000-8000-0000000000f2
     export THUNDERID_BOOTSTRAP_PRESERVE_EXISTING=true
 fi
 
