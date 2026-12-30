@@ -31,6 +31,8 @@ type Options struct {
 	// project. A control plane that requires projects sets it; a data plane, which serves no projects, never
 	// does.
 	PlaceInDefaultProject bool
+	// PreserveExisting opts into a create-only bootstrap on a populated migrated database.
+	PreserveExisting bool
 }
 
 // Run creates the default resources in-process and idempotently by applying the
@@ -76,10 +78,11 @@ func Run(ctx context.Context, importSvc importer.ImportServiceInterface, opts Op
 		}
 	}
 
-	upsert := true
+	upsert := !opts.PreserveExisting
 	continueOnError := false
 	request := &importer.ImportRequest{
-		Content: string(resolved),
+		Content:          string(resolved),
+		PreserveExisting: opts.PreserveExisting,
 		Options: &importer.ImportOptions{
 			Upsert:          &upsert,
 			ContinueOnError: &continueOnError,

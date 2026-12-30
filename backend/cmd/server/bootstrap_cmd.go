@@ -41,7 +41,7 @@ func runBootstrap(ctx context.Context, logger *log.Logger, serverHome string,
 		return err
 	}
 	err = bootstrap.Run(ctx, importSvc, opts)
-	if err == nil {
+	if err == nil && !opts.PreserveExisting {
 		printBootstrapSummary()
 	}
 	shutdownBootstrap(ctx, logger, cacheManager)
@@ -102,7 +102,10 @@ func parseBootstrapOptions(serverHome string, args []string) (bootstrap.Options,
 	if dir == "" {
 		dir = path.Join(serverHome, "bootstrap")
 	}
-	return bootstrap.Options{DefaultsDir: dir}, nil
+	return bootstrap.Options{
+		DefaultsDir:       dir,
+		PreserveExisting: os.Getenv("THUNDERID_BOOTSTRAP_PRESERVE_EXISTING") == "true",
+	}, nil
 }
 
 // setEnv sets an environment variable, ignoring the (practically impossible) error

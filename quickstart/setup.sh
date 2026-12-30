@@ -39,6 +39,21 @@ fi
 # shellcheck source=quickstart/bootstrap.sh
 source "$SCRIPT_DIR/quickstart-bootstrap.sh"
 
+# Populated SQLite migration is explicitly selected by the adoption chart. Do not replay
+# existing defaults or overwrite the migrated CP sign-in resources. The original copies stay untouched.
+if [[ "${QUICKSTART_MIGRATED_BOOTSTRAP:-false}" == "true" ]]; then
+    command -v sqlite3 >/dev/null || { echo "Migration bootstrap requires sqlite3" >&2; exit 1; }
+    for db in dp/database/{configdb,entitydb,runtime_persistent,runtime_transient}.db cp/database/{configdb,entitydb}.db; do
+        [[ -s "$db" ]] || { echo "Missing prepopulated migration database: $db" >&2; exit 1; }
+    done
+    # The CP sign-in import creates three native resources. Refuse any existing one; rerun only
+    # from the original migrated copy if setup was interrupted, not by resetting its permissions.
+    [[ "$(sqlite3 -readonly dp/database/configdb.db "SELECT COUNT(*) FROM RESOURCE_SERVER WHERE ID='01900000-0000-7000-8000-000000000021'")" == 0 ]]
+    [[ "$(sqlite3 -readonly dp/database/configdb.db "SELECT COUNT(*) FROM ROLE WHERE ID='01900000-0000-7000-8000-0000000000f6'")" == 0 ]]
+    [[ "$(sqlite3 -readonly dp/database/entitydb.db "SELECT COUNT(*) FROM ENTITY WHERE ID='01900000-0000-7000-8000-0000000000f2'")" == 0 ]]
+    export THUNDERID_BOOTSTRAP_PRESERVE_EXISTING=true
+fi
+
 # Defensive: a prior run that didn't exit cleanly (e.g. the terminal was closed) can leave either
 # binary still running. Clear both ports before setup starts, so this run doesn't fail on a port
 # conflict the operator never caused themselves.

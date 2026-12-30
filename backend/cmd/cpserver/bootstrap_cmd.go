@@ -41,7 +41,7 @@ func runBootstrap(ctx context.Context, logger *log.Logger, serverHome string,
 		return err
 	}
 	err = bootstrap.Run(ctx, importSvc, opts)
-	if err == nil {
+	if err == nil && !opts.PreserveExisting {
 		printBootstrapSummary()
 	}
 	shutdownBootstrap(ctx, logger, cacheManager)
@@ -105,6 +105,7 @@ func parseBootstrapOptions(serverHome string, args []string) (bootstrap.Options,
 	return bootstrap.Options{
 		DefaultsDir:           dir,
 		PlaceInDefaultProject: config.GetServerRuntime().Config.Project.Required,
+		PreserveExisting:      os.Getenv("THUNDERID_BOOTSTRAP_PRESERVE_EXISTING") == "true",
 	}, nil
 }
 

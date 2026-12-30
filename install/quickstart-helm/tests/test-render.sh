@@ -35,6 +35,9 @@ grep -q 'dp-applications-dir' "$TMP/rendered.yaml"
 grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/openchoreo-control.yaml' "$TMP/rendered.yaml"
 grep -q '/opt/thunderid-quickstart/dp/config/resources/applications/backstage-oidc.yaml' "$TMP/rendered.yaml"
 grep -q 'QUICKSTART_SETUP_MARKER' "$TMP/rendered.yaml"
+grep -A1 'name: QUICKSTART_MIGRATED_BOOTSTRAP' "$TMP/rendered.yaml" | grep -q 'value: "true"'
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set persistence.requirePrepopulated=false > "$TMP/fresh.yaml"
+grep -A1 'name: QUICKSTART_MIGRATED_BOOTSTRAP' "$TMP/fresh.yaml" | grep -q 'value: "false"'
 grep -q 'management_api_key_hash' "$TMP/rendered.yaml"
 grep -q 'audience: "https://admin.example.test/mcp"' "$TMP/rendered.yaml"
 grep -q 'DP database claim is empty but persistence.requirePrepopulated=true' "$TMP/rendered.yaml"

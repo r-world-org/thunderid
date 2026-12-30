@@ -105,6 +105,8 @@ spec:
                   key: {{ .Values.gatewayKey.secretKey | quote }}
             - name: QUICKSTART_GATEWAY_KEY_HASH
               value: {{ .Values.gatewayKey.sha256 | quote }}
+            - name: QUICKSTART_MIGRATED_BOOTSTRAP
+              value: {{ .Values.persistence.requirePrepopulated | quote }}
             - name: QUICKSTART_CONFIG_READONLY
               value: "true"
             - name: QUICKSTART_SETUP_MARKER

@@ -38,6 +38,8 @@ type ImportRequest struct {
 	// Managed is set by the managed import endpoint and never read from the body. What a managed
 	// import writes is recorded as deployed by a control plane and becomes read only here.
 	Managed bool `json:"-"`
+	// PreserveExisting is solely for in-process migrated database bootstrap. It is never decoded from HTTP/MCP.
+	PreserveExisting bool `json:"-"`
 }
 
 // ResourceDeletion identifies a runtime resource to remove during an import.

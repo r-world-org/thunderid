@@ -165,3 +165,16 @@ func TestRun_DefaultProject(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_MigratedBootstrapDisablesUpsert(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "flow.yaml", "resource_type: flow\nid: existing-flow\n")
+	stub := &stubImportService{response: okResponse(1)}
+	if err := Run(context.Background(), stub, Options{DefaultsDir: dir, PreserveExisting: true}); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	r := stub.lastRequest
+	if !r.PreserveExisting || r.Options.IsUpsertEnabled() || r.Options.IsContinueOnErrorEnabled() {
+		t.Fatalf("migration must be create-only and fail closed: %#v", r.Options)
+	}
+}
