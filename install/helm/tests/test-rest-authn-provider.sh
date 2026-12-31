@@ -5,10 +5,28 @@ CHART_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# The ConfigMap stores deployment.yaml as a quoted YAML scalar. Decode it
+# before checking configuration keys; matching the outer manifest misses them.
+extract_deployment_config() {
+  python3 - "$1" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+prefix = "  deployment.yaml: "
+matches = [line[len(prefix):] for line in Path(sys.argv[1]).read_text().splitlines()
+           if line.startswith(prefix)]
+if len(matches) != 1:
+    sys.exit("FAIL: expected exactly one deployment.yaml ConfigMap entry")
+sys.stdout.write(json.loads(matches[0]))
+PY
+}
+
 helm lint "$CHART_DIR"
 
 if ! helm template thunder "$CHART_DIR" >"$TMP/default.yaml" 2>"$TMP/default.err"; then cat "$TMP/default.err"; exit 1; fi
-if grep -q '^authn_provider:' "$TMP/default.yaml"; then
+extract_deployment_config "$TMP/default.yaml" >"$TMP/default.config.yaml"
+if grep -q '^authn_provider:' "$TMP/default.config.yaml"; then
   echo "FAIL: default chart unexpectedly renders authn_provider"
   exit 1
 fi
@@ -21,11 +39,15 @@ helm template thunder "$CHART_DIR" \
   --set deployment.secretEnv[0].secretName=conference-dev-wechat-provider \
   --set deployment.secretEnv[0].secretKey=api-key >"$TMP/enabled.yaml" 2>"$TMP/enabled.err" || { cat "$TMP/enabled.err"; exit 1; }
 
-grep -q 'authn_provider:' "$TMP/enabled.yaml" || { echo 'FAIL: enabled provider block not rendered'; exit 1; }
-grep -q 'credential_types:' "$TMP/enabled.yaml" || { echo 'FAIL: credential types not rendered'; exit 1; }
-grep -qF 'THUNDERID_WECHAT_PROVIDER_API_KEY' "$TMP/enabled.yaml" || { echo 'FAIL: secret placeholder not rendered'; exit 1; }
-grep -q 'name: THUNDERID_WECHAT_PROVIDER_API_KEY' "$TMP/enabled.yaml"
-grep -q 'secretKeyRef:' "$TMP/enabled.yaml"
+extract_deployment_config "$TMP/enabled.yaml" >"$TMP/enabled.config.yaml"
+grep -q '^authn_provider:' "$TMP/enabled.config.yaml" || { echo 'FAIL: enabled provider block not rendered'; exit 1; }
+grep -q 'credential_types:' "$TMP/enabled.config.yaml" || { echo 'FAIL: credential types not rendered'; exit 1; }
+grep -qF 'api_key: "{{.THUNDERID_WECHAT_PROVIDER_API_KEY}}"' "$TMP/enabled.config.yaml" || { echo 'FAIL: exact API key placeholder not rendered'; exit 1; }
+grep -A4 -F -- '- name: THUNDERID_WECHAT_PROVIDER_API_KEY' "$TMP/enabled.yaml" >"$TMP/provider-secret-env.yaml"
+grep -q 'valueFrom:' "$TMP/provider-secret-env.yaml"
+grep -q 'secretKeyRef:' "$TMP/provider-secret-env.yaml"
+grep -q 'name: conference-dev-wechat-provider' "$TMP/provider-secret-env.yaml"
+grep -q 'key: api-key' "$TMP/provider-secret-env.yaml"
 
 if helm template thunder "$CHART_DIR" \
   --set configuration.authnProvider.rest.enabled=true \
