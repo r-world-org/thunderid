@@ -338,6 +338,36 @@ func TestAuthorizationServiceEnrichesSubjectPropertiesAndCachesEntities(t *testi
 	require.Equal(t, request.Evaluations[3].Subject, enriched.Evaluations[3].Subject)
 }
 
+func TestAuthorizationServiceEnrichRequestHandlesNullEntityAttributes(t *testing.T) {
+	entityService := entitymock.NewEntityServiceInterfaceMock(t)
+	entityService.EXPECT().GetEntityProfile(mock.Anything, "agent-null-attributes").Return(&providers.Entity{
+		ID:         "agent-null-attributes",
+		Category:   providers.EntityCategoryAgent,
+		OUID:       "ou-owner",
+		Attributes: json.RawMessage(`null`),
+	}, nil).Once()
+
+	service := &authorizationService{entityService: entityService}
+	request := providers.AccessEvaluationsRequest{Evaluations: []providers.AccessEvaluationRequest{{
+		Subject: providers.Subject{
+			Category: providers.EntityCategoryAgent.String(),
+			ID:       "agent-null-attributes",
+			Properties: map[string]interface{}{
+				"source": "request",
+			},
+		},
+	}}}
+
+	enriched, svcErr := service.enrichRequest(context.Background(), request)
+
+	require.Nil(t, svcErr)
+	require.Len(t, enriched.Evaluations, 1)
+	require.Equal(t, map[string]interface{}{
+		"source": "request",
+		"ouId":   "ou-owner",
+	}, enriched.Evaluations[0].Subject.Properties)
+}
+
 func TestAuthorizationServiceEnrichRequestRejectsInvalidEntityAttributes(t *testing.T) {
 	entityService := entitymock.NewEntityServiceInterfaceMock(t)
 	entityService.EXPECT().GetEntityProfile(mock.Anything, "user1").Return(&providers.Entity{
