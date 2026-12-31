@@ -13,6 +13,7 @@ sed \
   -e 's#https://<new-cp-management-origin>#https://admin.example.test#' \
   "$ROOT/values-production-example.yaml" > "$TMP/values.yaml"
 
+python3 "$ROOT/test-production-gateway-key.py"
 helm lint "$ROOT" -f "$TMP/values.yaml"
 helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" > "$TMP/rendered.yaml"
 helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" > "$TMP/rendered-upgrade.yaml"
