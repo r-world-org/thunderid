@@ -29,6 +29,9 @@ planes:
     service:
       name: ""
       port: 8090
+      # Default is native DP HTTPS. Existing clients may need a qualified same-Pod adapter.
+      portName: dp-https
+      targetPort: dp-https
       type: ClusterIP
     database:
       existingClaim: ""
