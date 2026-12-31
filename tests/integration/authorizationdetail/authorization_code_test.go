@@ -641,3 +641,22 @@ func readTokenResult(t *testing.T, status int, body []byte) tokenResult {
 	}
 	return result
 }
+
+// A management caller cannot read the consent records of a different user.
+func (s *AuthorizationCodeTestSuite) TestAuthorizationConsentReadbackIsSubjectBound() {
+	value := uniqueTypeValue("ac-readback-isolation")
+	reusable := createType(s.T(), typeRequest{Type: value, Name: "Readback", Schema: flightSchema,
+		ConsentTemplate: "Book {{route}}", Reuse: true})
+	defer deleteType(s.T(), reusable.ID)
+	authID, executionID, step, purpose := s.loginExpectingDetailsPrompt(
+		`[{"type":"` + value + `","route":"CMB-SIN","maxFare":400}]`)
+	final := s.decide(executionID, step.ChallengeToken, purpose, true)
+	token := s.exchange(authID, final.Assertion, "")
+	s.Require().Equal(http.StatusOK, token.status, string(token.body))
+	requestPath := "/users/me/authorization-consents/" + s.appID
+	status, _ := doRawWith(s.T(), testutils.GetRawHTTPClient(), http.MethodGet, requestPath, nil)
+	s.Equal(http.StatusUnauthorized, status)
+	status, body := doRaw(s.T(), http.MethodGet, requestPath, nil)
+	s.Require().Equal(http.StatusOK, status, string(body))
+	s.JSONEq("[]", string(body))
+}

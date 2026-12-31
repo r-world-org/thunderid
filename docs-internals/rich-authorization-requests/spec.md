@@ -1,7 +1,7 @@
 # Rich Authorization Requests (RFC 9396) Specification
 
 - **Status:** Draft
-- **Version:** 1.2
+- **Version:** 1.3
 - **Related documents:** [Discussion #5604: Rich Authorization Requests (RFC 9396)](https://github.com/thunder-id/thunderid/discussions/5604), Issues #5153, #5155, #5159, [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396), [Threat model](threat-model.md), [SDK specification](../sdk-development/spec.md#authorization-details), [Discussion #5552: Shared outbound authentication module](https://github.com/thunder-id/thunderid/discussions/5552)
 
 ## Summary
@@ -161,6 +161,10 @@ The processor is where the resource owner's system decides, which RFC 9396 leave
 | Some details refused | refused ones left out | refused ones left out of the token |
 | Every detail refused | `FET-1127` with the reasons; the client receives `access_denied` with the same description, or on CIBA the generic denial description | `400 invalid_authorization_details` with the reasons |
 | No usable answer | `FET-1128`; the client receives `access_denied` | `500 server_error` |
+
+### Management readback of consent
+
+The data plane exposes `GET /users/me/authorization-consents/{groupId}` for direct locally authenticated users with the system user-view permission. The subject is taken from the verified token and resolved as a user. Only that subject's finite, current, approved authorization-detail records for the requested application group are returned; no attributes or permission consent is returned. The response is not cacheable. The record's authorization update time must not be interpreted as the individual detail's approval time. This endpoint does not create, revoke or independently grant authorization. A resource server still evaluates current type versions, exact detail values, and resource-specific effect policy before execution.
 
 ### Consent and its record
 
@@ -541,3 +545,4 @@ Three configuration keys are introduced: two under `oauth.authorization_details`
 | 1.0 | 2026-11-10 | Initial specification. |
 | 1.1 | 2026-11-22 | A consent row carries its property's `description` and, on a field the user may change, the schema and policy limits a changed value must keep, so the consent screen checks them before the decision does. |
 | 1.2 | 2026-12-22 | Approvals also end when the user, application or agent they involve is deleted, as reported in #7564. |
+| 1.3 | 2026-12-31 | Add native, self-bound management readback of finite active authorization-detail approvals. |
