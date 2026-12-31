@@ -357,14 +357,31 @@ jobs:
             -H "Authorization: Bearer $token" \
             -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
             "https://ghcr.io/v2/r-world-org/thunderid/manifests/$IMAGE_TAG")"
-          if [[ "$status" != 404 ]] || ! jq -e 'any(.errors[]?; .code == "MANIFEST_UNKNOWN")' registry-check.json >/dev/null; then
+          if [[ "$status" == 404 ]] && jq -e 'any(.errors[]?; .code == "MANIFEST_UNKNOWN")' registry-check.json >/dev/null; then
+            rm registry-check.json
+            docker buildx imagetools create --tag "$IMAGE:$IMAGE_TAG" \
+              "$IMAGE@$(jq -er .digest amd64.json)" "$IMAGE@$(jq -er .digest arm64.json)"
+            # GHCR may accept the manifest write before the tag is visible to
+            # the subsequent read endpoint. Poll boundedly; never overwrite.
+            visible=false
+            for attempt in {1..10}; do
+              if docker buildx imagetools inspect --raw "$IMAGE:$IMAGE_TAG" > manifest.json 2>/dev/null; then
+                visible=true
+                break
+              fi
+              sleep 2
+            done
+            if [[ "$visible" != true ]]; then
+              echo "Candidate manifest was pushed but did not become readable within the bounded consistency window" >&2
+              exit 1
+            fi
+          elif [[ "$status" == 200 ]]; then
+            rm registry-check.json
+            docker buildx imagetools inspect --raw "$IMAGE:$IMAGE_TAG" > manifest.json
+          else
             echo "Refusing to overwrite an existing candidate or proceed on an ambiguous registry response (HTTP $status)" >&2
             exit 1
           fi
-          rm registry-check.json
-          docker buildx imagetools create --tag "$IMAGE:$IMAGE_TAG" \
-            "$IMAGE@$(jq -er .digest amd64.json)" "$IMAGE@$(jq -er .digest arm64.json)"
-          docker buildx imagetools inspect --raw "$IMAGE:$IMAGE_TAG" > manifest.json
           docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG" | tee manifest-inspect.txt
           digest="$(awk '/^Digest:/ {print $2; exit}' manifest-inspect.txt)"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
