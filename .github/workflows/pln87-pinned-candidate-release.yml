@@ -1,4 +1,5 @@
 name: PLN-87 pinned 1.0.x candidate release
+run-name: r-native-stage4/${{ inputs.source_sha }}/${{ inputs.image_tag }}/${{ inputs.distribution }}
 
 on:
   workflow_dispatch:
