@@ -886,11 +886,11 @@ func activatePermissions(p *SystemPermissions) {
 		"list_organization_units": p.OUListRoots,
 
 		// User tools, at the permissions of the user API they act through.
-		"list_users":            p.UserView,
-		"get_user":              p.UserView,
-		"get_current_identity":  p.UserView,
-		"update_user":           p.UserUpdate,
-		"create_user": p.UserCreate,
+		"list_users":           p.UserView,
+		"get_user":             p.UserView,
+		"get_current_identity": p.UserView,
+		"update_user":          p.UserUpdate,
+		"create_user":          p.UserCreate,
 
 		// User type tools.
 		"list_user_types": p.UserTypeView,

@@ -1,0 +1,26 @@
+diff --git a/lib/minifyHtml.js b/lib/minifyHtml.js
+--- a/lib/minifyHtml.js
++++ b/lib/minifyHtml.js
+@@ -9,3 +9,2 @@
+ exports.getHtmlMinifier = getHtmlMinifier;
+-const html_minifier_terser_1 = require("html-minifier-terser");
+ const importFaster_1 = require("./importFaster");
+@@ -31,4 +30,5 @@
+         minify: async function minifyHtmlWithTerser(html) {
+             try {
+-                const code = await (0, html_minifier_terser_1.minify)(html, {
++                const {minify} = await import("html-minifier-terser");
++                const code = await minify(html, {
+                     // When enabled => React hydration errors
+diff --git a/src/minifyHtml.ts b/src/minifyHtml.ts
+--- a/src/minifyHtml.ts
++++ b/src/minifyHtml.ts
+@@ -8,2 +8 @@
+-import {minify as terserHtmlMinifier} from 'html-minifier-terser';
+ import {importSwcHtmlMinifier} from './importFaster';
+@@ -47,4 +46,5 @@
+     minify: async function minifyHtmlWithTerser(html) {
+       try {
++        const {minify: terserHtmlMinifier} = await import('html-minifier-terser');
+         const code = await terserHtmlMinifier(html, {
+           // When enabled => React hydration errors
