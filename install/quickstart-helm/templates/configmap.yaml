@@ -1,5 +1,7 @@
-{{- if or (not (regexMatch "^https://[^/]+$" .Values.planes.dp.publicUrl)) (not (regexMatch "^https://[^/]+$" .Values.planes.cp.publicUrl)) -}}
-{{- fail "planes.dp.publicUrl and planes.cp.publicUrl must be HTTPS origins without a trailing slash or path" -}}
+{{- range $origin := list .Values.planes.dp.publicUrl .Values.planes.cp.publicUrl -}}
+{{- if or (not (regexMatch "^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[1-9][0-9]{0,4})?$" $origin)) (gt (int (trimPrefix ":" (regexFind ":[0-9]+$" $origin))) 65535) -}}
+{{- fail "planes.dp.publicUrl and planes.cp.publicUrl must be HTTPS origins with a hostname and optional port" -}}
+{{- end -}}
 {{- end -}}
 {{- if not (regexMatch "^[a-fA-F0-9]{64}$" .Values.gatewayKey.sha256) -}}
 {{- fail "gatewayKey.sha256 must be the 64-character SHA-256 hex digest of the ESO-managed management API key" -}}
