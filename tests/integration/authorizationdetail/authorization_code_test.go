@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -642,21 +643,112 @@ func readTokenResult(t *testing.T, status int, body []byte) tokenResult {
 	return result
 }
 
-// A management caller cannot read the consent records of a different user.
+// An approved finite authorization detail is visible only to its authenticated subject.
 func (s *AuthorizationCodeTestSuite) TestAuthorizationConsentReadbackIsSubjectBound() {
+	const permission = "org:user:view"
+	const otherUsername = "authzdetails-readback-other"
+	otherID, err := testutils.CreateUser(testutils.User{
+		Type: acUserType, OUID: s.ouID,
+		Attributes: json.RawMessage(`{"username":"` + otherUsername + `","password":"` + acPassword + `"}`),
+	})
+	s.Require().NoError(err)
+	s.Require().NotEqual(s.userID, otherID)
+	defer func() { s.NoError(testutils.DeleteUser(otherID)) }()
+
+	// Use the existing integration-test sharing fixture, not elevated or application credentials.
+	unshare, err := testutils.ShareSystemResourceServerWith(s.ouID)
+	s.Require().NoError(err)
+	defer func() { s.NoError(unshare()) }()
+	rsID, err := testutils.GetResourceServerByIdentifier(testutils.SystemResourceIdentifier)
+	s.Require().NoError(err)
+	roleID, err := testutils.CreateRole(testutils.Role{
+		Name: "Authorization consent readback test viewers", OUID: s.ouID,
+		Permissions: []testutils.ResourcePermissions{
+			{ResourceServerID: rsID, Permissions: []string{permission}},
+		},
+		Assignments: []testutils.Assignment{
+			{ID: s.userID, Type: "user"}, {ID: otherID, Type: "user"},
+		},
+	})
+	s.Require().NoError(err)
+	defer func() { s.NoError(testutils.DeleteRole(roleID)) }()
+
+	var signIn testutils.OUSignInApps
+	defer func() { s.NoError(signIn.DeleteAll()) }()
+	clientFor := func(username, subject string) *http.Client {
+		token, err := signIn.ObtainAccessToken(s.ouID, permission, username, acPassword,
+			testutils.SystemResourceIdentifier)
+		s.Require().NoError(err)
+		s.Require().NotEmpty(token.AccessToken)
+		s.Require().Equal(permission, token.Scope)
+		client := testutils.GetHTTPClientWithToken(token.AccessToken)
+		status, body := doRawWith(s.T(), client, http.MethodGet, "/users/me", nil)
+		s.Require().Equal(http.StatusOK, status, string(body))
+		var user testutils.User
+		s.Require().NoError(json.Unmarshal(body, &user))
+		s.Require().Equal(subject, user.ID)
+		return client
+	}
+	ownerClient := clientFor(acUsername, s.userID)
+	otherClient := clientFor(otherUsername, otherID)
+
 	value := uniqueTypeValue("ac-readback-isolation")
 	reusable := createType(s.T(), typeRequest{Type: value, Name: "Readback", Schema: flightSchema,
 		ConsentTemplate: "Book {{route}}", Reuse: true})
 	defer deleteType(s.T(), reusable.ID)
-	authID, executionID, step, purpose := s.loginExpectingDetailsPrompt(
-		`[{"type":"` + value + `","route":"CMB-SIN","maxFare":400}]`)
+	granted := `{"type":"` + value + `","route":"CMB-SIN","maxFare":400}`
+	authID, executionID, step, purpose := s.loginExpectingDetailsPrompt("[" + granted + "]")
 	final := s.decide(executionID, step.ChallengeToken, purpose, true)
 	token := s.exchange(authID, final.Assertion, "")
 	s.Require().Equal(http.StatusOK, token.status, string(token.body))
+	s.Require().Len(token.details, 1)
+	s.JSONEq(granted, string(token.details[0]))
+
 	requestPath := "/users/me/authorization-consents/" + s.appID
 	status, _ := doRawWith(s.T(), testutils.GetRawHTTPClient(), http.MethodGet, requestPath, nil)
 	s.Equal(http.StatusUnauthorized, status)
-	status, body := doRaw(s.T(), http.MethodGet, requestPath, nil)
+
+	status, body := doRawWith(s.T(), ownerClient, http.MethodGet, requestPath, nil)
+	s.Require().Equal(http.StatusOK, status, string(body))
+	var records []struct {
+		ConsentID              string          `json:"consentId"`
+		AuthorizationID        string          `json:"authorizationId"`
+		Subject                string          `json:"subject"`
+		GroupID                string          `json:"groupId"`
+		AuthorizationUpdatedAt int64           `json:"authorizationUpdatedAt"`
+		ExpiresAt              int64           `json:"expiresAt"`
+		DetailID               string          `json:"detailId"`
+		TypeID                 string          `json:"typeId"`
+		TypeVersion            int             `json:"typeVersion"`
+		Granted                json.RawMessage `json:"granted"`
+	}
+	s.Require().NoError(json.Unmarshal(body, &records))
+	matches := 0
+	for _, record := range records {
+		s.Equal(s.userID, record.Subject)
+		s.Equal(s.appID, record.GroupID)
+		if record.TypeID != reusable.ID {
+			continue
+		}
+		matches++
+		s.NotEmpty(record.ConsentID)
+		s.NotEmpty(record.AuthorizationID)
+		s.Require().Len(purpose.Optional, 1)
+		s.Equal(purpose.Optional[0].Name, record.DetailID)
+		s.Equal(reusable.Version, record.TypeVersion)
+		s.Positive(record.AuthorizationUpdatedAt)
+		s.Greater(record.ExpiresAt, time.Now().Unix())
+		s.Greater(record.ExpiresAt, record.AuthorizationUpdatedAt)
+		s.JSONEq(granted, string(record.Granted))
+	}
+	s.Require().Equal(1, matches, "approved detail must be read back exactly once")
+
+	// The second authenticated user has the same management-read permission, but no consent in this group.
+	status, body = doRawWith(s.T(), otherClient, http.MethodGet, requestPath, nil)
+	s.Require().Equal(http.StatusOK, status, string(body))
+	s.JSONEq("[]", string(body))
+	// The administrator also cannot use management permission to impersonate the approving subject.
+	status, body = doRaw(s.T(), http.MethodGet, requestPath, nil)
 	s.Require().Equal(http.StatusOK, status, string(body))
 	s.JSONEq("[]", string(body))
 }
