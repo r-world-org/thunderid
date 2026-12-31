@@ -1,3 +1,17 @@
+{{- $dpTarget := .Values.planes.dp.service.targetPort -}}
+{{- if ne $dpTarget "dp-https" -}}
+  {{- $matches := 0 -}}
+  {{- range .Values.extraContainers -}}
+    {{- range .ports -}}
+      {{- if and (eq .name $dpTarget) (eq (default "TCP" .protocol) "TCP") -}}
+        {{- $matches = add1 $matches -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if ne (int $matches) 1 -}}
+    {{- fail "planes.dp.service.targetPort must name exactly one TCP port on an extra container" -}}
+  {{- end -}}
+{{- end -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -11,9 +25,9 @@ spec:
   selector:
     {{- include "thunderid-quickstart.selectorLabels" . | nindent 4 }}
   ports:
-    - name: dp-https
+    - name: {{ .Values.planes.dp.service.portName | quote }}
       port: {{ .Values.planes.dp.service.port }}
-      targetPort: dp-https
+      targetPort: {{ $dpTarget | quote }}
       protocol: TCP
 ---
 apiVersion: v1

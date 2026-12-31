@@ -2,7 +2,7 @@
 
 This chart deploys the **official combined Quickstart image**. The Data Plane and Control Plane run in one Pod and one container, as required by the current Quickstart package: the CP reaches the DP through localhost, and the setup process establishes their shared TLS and management-key relationship.
 
-The chart exposes separate Services for DP (8090) and CP (8095). It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
+The chart exposes separate Services for DP (8090) and CP (8095). Native DP HTTPS is the default. For an existing HTTP Service contract, `planes.dp.service.portName` and `planes.dp.service.targetPort` may preserve the old port name and select exactly one named TCP port on an independently qualified existing same-Pod sidecar. This does not change DP native HTTPS or the CP-to-DP localhost TLS path. Before adopting an adapter, verify its upstream certificate validation, network policy, OAuth/issuer and rollback behavior; never expose a new unrestricted route or disable certificate verification. It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
 
 ## Important architecture and safety constraints
 
