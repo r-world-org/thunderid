@@ -233,6 +233,12 @@ An intent with `reuse` set to `true`, that is, with **Ask every time** turned of
 
 An approval counts only for the intent version it was given on. A change to the intent's schema, consent summary, or reuse setting moves its version, and so does adding or removing its processor. The user is then prompted again on the next request. See [Versions](./intents.mdx#versions).
 
+### Read Recorded Authorization Details
+
+Use `GET /users/me/authorization-consents/{groupId}` on the data plane to read your persisted authorization-detail approvals for an application. Send a locally issued access token with system user-view permission. Delegated tokens and management API keys are not accepted.
+
+The response contains only active, finite consent records for your authenticated user, with the detail values, type version, record identifiers, authorization record update time, and expiry. The update time describes the record, not the specific detail. Check the current type version and resource policy before treating a recorded detail as authorization for an operation. This endpoint does not create or withdraw consent.
+
 ## Trying It Out
 
 To verify the attribute consent flow using an application configured with consent requirements:

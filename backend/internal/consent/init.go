@@ -5,9 +5,14 @@
 package consent
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/middleware"
+	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // SetOfflineSessionTerminator connects consent withdrawal to the existing session lifecycle.
@@ -34,4 +39,21 @@ func Initialize(
 		return nil, errNilEventBus
 	}
 	return newConsentService(inboundClientProvider, bus)
+}
+
+// RegisterAuthorizationConsentRead registers the native data-plane approval record readback.
+func RegisterAuthorizationConsentRead(mux *http.ServeMux, service ConsentServiceInterface,
+	getUser func(context.Context, string, bool) (*providers.User, *tidcommon.ServiceError)) {
+	handler := &authorizationConsentHandler{service: service, getUser: getUser}
+	opts := middleware.CORSOptions{
+		AllowedMethods:   []string{"GET"},
+		AllowedHeaders:   middleware.DefaultAllowedHeaders,
+		AllowCredentials: true,
+		MaxAge:           600,
+	}
+	mux.HandleFunc(middleware.WithCORS("GET /users/me/authorization-consents/{groupId}", handler.get, opts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/authorization-consents/{groupId}",
+		func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}, opts))
 }

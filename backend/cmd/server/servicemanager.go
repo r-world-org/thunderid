@@ -567,6 +567,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// flow services (which themselves depend on the enforcer) are initialized.
 	consentService := initConsentService(ctx, logger, inboundClientService, auditBus)
 	consentEnforcer.SetConsentService(consentService)
+	consent.RegisterAuthorizationConsentRead(mux, consentService, userService.GetUser)
 	offlineSessionTerminator, ok := any(sessionService).(consent.OfflineSessionTerminator)
 	if !ok {
 		fatalOnError(ctx, logger, fmt.Errorf("session service does not support offline consent withdrawal"),

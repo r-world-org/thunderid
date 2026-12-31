@@ -8,6 +8,10 @@ description: Threat model for RFC 9396 Rich Authorization Requests, covering aut
 
 This model covers RFC 9396 Rich Authorization Requests: the registry of authorization details types and its management API, the `authorization_details` parameter on the authorization, PAR, CIBA and token endpoints, the outbound call to a type's processor, consent and its record, and the authorization details carried in tokens and introspection.
 
+## Management readback
+
+The data-plane readback endpoint requires a direct, locally issued user token with system user-view permission and resolves the authenticated subject as an existing user. It cannot accept an asserted subject or approve a request, and it excludes any consent record with multiple authorizations, a non-approved decision, a non-finite or expired validity window, or a different subject or group. Delegated, external-issuer, recorded and management-key contexts cannot read it. Data is returned with no-store caching, and no attribute or permission consent is exposed. A persisted detail is evidence, not effect authority: the consuming resource must independently validate detail type/version, exact request and revocation policy.
+
 ## Overview
 
 `ThunderID` lets a client request `authorization_details`, structured objects such as "pay 35.00 EUR to Merchant A", instead of, or alongside, broad scopes. An administrator registers the types the deployment understands, in a registry not tied to any resource server. Each requested detail is validated against its type, decided on by the type's processor (the resource owner's own system, reached over HTTPS), and approved or denied by the user, and the approved details are carried in the access token for the resource server to enforce. Because a type is not tied to a resource server, which resource servers understand which types is a deployment concern: the token is always audience-bound to one resource server, the explicit `resource` or the configured default, consent and the processor still decide every detail, and the resource server must enforce the details in the token it receives.
@@ -827,3 +831,4 @@ Defaults to review before production:
 |---|---|---|
 | 1.0 | 2026-10-24 | Initial threat model. |
 | 1.1 | 2026-12-22 | Deleting a user, application or agent deletes its consent records ([09]-4), as reported in #7564. |
+| 1.2 | 2026-12-31 | Document the self-bound, read-only native authorization consent evidence boundary. |

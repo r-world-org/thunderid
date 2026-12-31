@@ -626,6 +626,8 @@ func activatePermissions(p *SystemPermissions) {
 		// Listed before their parent wildcards so they always win on first-match.
 		{"GET /users/me", ""},
 		{"PUT /users/me", ""},
+		// Approval readback is management-only, even for the current user.
+		{"GET /users/me/authorization-consents/*", p.UserView},
 		{"GET /users/me/**", ""},
 		{"PUT /users/me/**", ""},
 		{"DELETE /users/me/sessions", ""},
