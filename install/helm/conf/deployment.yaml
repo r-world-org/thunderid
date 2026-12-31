@@ -655,7 +655,8 @@ declarative_resources:
 {{- /* REST authentication provider. Keep the API key in an existing Secret-backed env var. */}}
 {{- $authnProvider := default dict .Values.configuration.authnProvider }}
 {{- $restAuthn := default dict $authnProvider.rest }}
-{{- if $restAuthn.enabled }}
+{{- /* Bootstrap loads this config but does not need the external authn provider or its key. */}}
+{{- if and $restAuthn.enabled (not .RestAuthnSetup) }}
 {{- if not $restAuthn.baseUrl }}
 {{- fail "configuration.authnProvider.rest.baseUrl is required when REST authentication provider is enabled" }}
 {{- end }}
