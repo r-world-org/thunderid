@@ -163,6 +163,10 @@ spec:
               mountPath: /opt/thunderid-quickstart/cp/deployment.yaml
               subPath: cp-deployment.yaml
               readOnly: true
+            - name: deployment-config
+              mountPath: /opt/thunderid-quickstart/dp/config/resources/server_configs/cp-console-cors.yaml
+              subPath: cp-console-cors.yaml
+              readOnly: true
             - name: console-config
               mountPath: /opt/thunderid-quickstart/cp/apps/console/config.js
               subPath: config.js

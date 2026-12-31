@@ -191,4 +191,39 @@ for bad in 'https://user@issuer.test' 'https://issuer.test?query' 'https://issue
   fi
 done
 
+# The browser origin is added only to the DP's read-only CORS layer.
+ruby -ryaml -e '
+  ARGV.each do |file|
+    docs = YAML.load_stream(File.read(file)).compact
+    data = docs.find { |x| x["kind"] == "ConfigMap" }.fetch("data")
+    cors = YAML.safe_load(data.fetch("cp-console-cors.yaml"))
+    abort unless cors == {"resource_type"=>"server_config", "name"=>"cors",
+                         "value"=>{"allowedOrigins"=>["https://admin.example.test"]}}
+    pod = docs.find { |x| x["kind"] == "Deployment" }.dig("spec","template","spec")
+    mount = pod["containers"].first["volumeMounts"].find { |m| m["subPath"] == "cp-console-cors.yaml" }
+    abort unless mount && mount["readOnly"] && mount["name"] == "deployment-config" &&
+      mount["mountPath"] == "/opt/thunderid-quickstart/dp/config/resources/server_configs/cp-console-cors.yaml"
+    setup = docs.find { |x| x["kind"] == "Job" }.dig("spec","template","spec","containers").first
+    abort unless setup["volumeMounts"].any? { |m| m["readOnly"] && m["subPath"] == "render-cp-resource.sh" }
+    abort unless setup["args"].first.include?("QUICKSTART_SETUP_MARKER")
+  end
+' "$TMP/rendered.yaml" "$TMP/rendered-upgrade.yaml"
+
+seed="$ROOT/../../backend/cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml"
+render="$ROOT/files/render-cp-resource.sh"
+for origin in https://admin.example.test https://cp.example.test:9443; do
+  CP_CONSOLE_URL="$origin/console" sh "$render" "$seed" > "$TMP/resource.yaml"
+  sed "s|^identifier: https://localhost:8095$|identifier: $origin|" "$seed" > "$TMP/expected.yaml"
+  cmp "$TMP/expected.yaml" "$TMP/resource.yaml"
+  grep -Fxq "identifier: $origin" "$TMP/resource.yaml"
+done
+for bad in http://example.test/console https://evil.example/other/console https://user@cp.example/console; do
+  if CP_CONSOLE_URL="$bad" sh "$render" "$seed" > /dev/null; then exit 1; fi
+done
+sed '/handle: view/d' "$seed" > "$TMP/changed.yaml"
+if CP_CONSOLE_URL=https://admin.example.test/console sh "$render" "$TMP/changed.yaml" 2>/dev/null; then
+  echo "changed resource tree accepted" >&2
+  exit 1
+fi
+
 echo "Quickstart Helm render assertions passed."

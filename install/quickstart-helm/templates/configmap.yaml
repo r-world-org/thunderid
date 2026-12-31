@@ -25,3 +25,12 @@ data:
     {{- tpl (.Files.Get "files/dp-deployment.yaml") . | nindent 4 }}
   cp-deployment.yaml: |-
     {{- tpl (.Files.Get "files/cp-deployment.yaml") . | nindent 4 }}
+  # The DP combines this read-only policy with its retained writable layer.
+  cp-console-cors.yaml: |-
+    resource_type: server_config
+    name: cors
+    value:
+      allowedOrigins:
+        - {{ .Values.planes.cp.publicUrl | quote }}
+  render-cp-resource.sh: |-
+    {{- .Files.Get "files/render-cp-resource.sh" | nindent 4 }}

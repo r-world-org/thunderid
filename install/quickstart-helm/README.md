@@ -31,6 +31,35 @@ this change never rewrites stored clients or policies. Stop on a mismatch.
 Verify the served console config, authorize and token destinations, callback
 and authenticated API response before accepting the rollout.
 
+### Public console origin and retained installations
+
+The DP adds exactly `planes.cp.publicUrl` through its read-only CORS layer.
+The existing writable layer, CP trust policy, private JWKS URL and client
+redirects are not replaced. On first setup the chart uses the same origin
+for the packaged Control Plane resource identifier. An unknown seed fails
+closed. The local, non-Helm pack is unchanged.
+
+A retained setup marker **does not migrate** a stored resource. Before rollout:
+
+1. Check the DP's managed Control Plane resource ID `01900000-0000-7000-8000-000000000021`,
+   the client redirect and logout URIs, and the full resources, actions and sharing
+   policies against a protected export. Stop on drift, collision or missing evidence.
+2. From the repository root, render the proposed resource offline (no network or credentials):
+
+   ```sh
+   CP_CONSOLE_URL=https://admin.example.test/console sh install/quickstart-helm/files/render-cp-resource.sh \
+     backend/cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml
+   ```
+
+   Use the approved CP origin instead of the example. Compare the complete document
+   against the original: only the identifier may differ. Retain the exact previous
+   document for rollback. Never submit a partial tree: managed import prunes omitted
+   children. Dry run alone does not prove child preservation.
+3. Separately authorize any reconciliation through the existing managed import owner.
+   Verify the same ID, unchanged permissions, correct audience and both callbacks.
+   Do not replay setup, edit SQLite or widen the audience. Rolling the chart back
+   removes the added CORS layer but does not undo an independently approved import.
+
 ## Migration boundary
 
 Use the conversion candidate in [PR #29](https://github.com/r-world-org/thunderid/pull/29) to create:
