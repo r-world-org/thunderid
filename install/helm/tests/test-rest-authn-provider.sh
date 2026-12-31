@@ -16,9 +16,14 @@ from pathlib import Path
 prefix = "  deployment.yaml: "
 matches = [line[len(prefix):] for line in Path(sys.argv[1]).read_text().splitlines()
            if line.startswith(prefix)]
-if len(matches) != 1:
-    sys.exit("FAIL: expected exactly one deployment.yaml ConfigMap entry")
-sys.stdout.write(json.loads(matches[0]))
+# Both the normal ConfigMap and the default-enabled setup hook render
+# the same deployment.yaml template. Reject a missing or divergent entry.
+if len(matches) != 2:
+    sys.exit(f"FAIL: expected runtime and setup deployment.yaml entries, got {len(matches)}")
+configs = [json.loads(match) for match in matches]
+if configs[0] != configs[1]:
+    sys.exit("FAIL: runtime and setup deployment.yaml configurations differ")
+sys.stdout.write(configs[0])
 PY
 }
 
