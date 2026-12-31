@@ -277,8 +277,14 @@ func (s *authorizationService) enrichRequest(
 				properties[key] = value
 			}
 			if len(subjectEntity.Attributes) > 0 {
-				if err := json.Unmarshal(subjectEntity.Attributes, &properties); err != nil {
+				// Decode persisted attributes separately: JSON null must not replace
+				// the initialized request-property map with nil.
+				var attributes map[string]interface{}
+				if err := json.Unmarshal(subjectEntity.Attributes, &attributes); err != nil {
 					return providers.AccessEvaluationsRequest{}, &tidcommon.InternalServerError
+				}
+				for key, value := range attributes {
+					properties[key] = value
 				}
 			}
 			if subjectEntity.OUID != "" {
