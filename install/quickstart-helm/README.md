@@ -2,7 +2,7 @@
 
 This chart deploys the **official combined Quickstart image**. The Data Plane and Control Plane run in one Pod and one container, as required by the current Quickstart package: the CP reaches the DP through localhost, and the setup process establishes their shared TLS and management-key relationship.
 
-The chart exposes separate Services for DP (8090) and CP (8095). It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
+The chart exposes separate Services for DP (8090) and CP (8095). Native DP HTTPS is the default. For an existing HTTP Service contract, `planes.dp.service.portName` and `planes.dp.service.targetPort` may preserve the old port name and select exactly one named TCP port on an independently qualified existing same-Pod sidecar. This does not change DP native HTTPS or the CP-to-DP localhost TLS path. Before adopting an adapter, verify its upstream certificate validation, network policy, OAuth/issuer and rollback behavior; never expose a new unrestricted route or disable certificate verification. It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
 
 ## Important architecture and safety constraints
 
@@ -42,6 +42,24 @@ At minimum provide:
 - Database/certificate PVC names or allow the chart to create retained PVCs.
 
 See values-production-example.yaml for the current Thunder release naming and PLN-87 sidecar preservation wiring. It contains placeholders for release-specific origins, digests, and the gateway key hash.
+
+### One-time gateway key custody
+
+Use the existing authorized Secret-custody path for `thunder` and a single immutable Kubernetes Secret named `thunder-quickstart-gateway-key` with key `management-api-key`. ESO may be used where a controller already manages the target namespace. Installing its CRDs alone does not supply a controller. If the namespace has no ESO controller, do not broaden another namespace's controller or deploy a new one just to initialize the key.
+
+The separately invoked [provision-production-gateway-key.py](provision-production-gateway-key.py) performs the native one-time Kubernetes Secret create using the already-authorized operator. It requires the exact cluster context and verified `thunder` namespace UID, refuses existing Secrets, performs server-side dry run and uses atomic create with `immutable: true`. The key is generated in process with 384 bits of randomness, passed only on stdin to kubectl, and never printed or placed in Helm values. The readback contains only the Secret name/UID and exact SHA-256 digest. On an ambiguous create outcome, inspect using `verify`; never repeat a create blindly. No Helm hook/controller owns or changes the Secret.
+
+~~~bash
+python3 install/quickstart-helm/provision-production-gateway-key.py \
+  --context "$APPROVED_CONTEXT" --namespace-uid "$VERIFIED_THUNDER_NAMESPACE_UID" --mode dry-run
+# Only after the normal source review/merge and Owner authorization:
+python3 install/quickstart-helm/provision-production-gateway-key.py \
+  --context "$APPROVED_CONTEXT" --namespace-uid "$VERIFIED_THUNDER_NAMESPACE_UID" --mode create
+~~~
+
+Bind `gatewayKey.secretName=thunder-quickstart-gateway-key`, `gatewayKey.secretKey=management-api-key`, and the verified hash to `gatewayKey.sha256`. Preserve this Secret across every ordinary upgrade and rollback; never delete or regenerate it to retry setup. Rotation requires a separate coordinated DP/CP gateway-record operation, not replacement of the live key.
+
+This prerequisite does not authorize installation, route exposure, production database migration, or new role/scope grants. The separate private CP origin and route, delegated OAuth regression, retained PVC migration, and rollback qualification remain required.
 
 ## Install and inspect
 

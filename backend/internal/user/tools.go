@@ -25,8 +25,8 @@ import (
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/filter"
 	"github.com/thunder-id/thunderid/internal/system/log"
-	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/mcp/tool"
+	"github.com/thunder-id/thunderid/internal/system/security"
 )
 
 // userTools carries the services the user MCP tools call.
@@ -173,7 +173,8 @@ func RegisterMCPTools(server *mcp.Server, userService UserServiceInterface,
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "get_current_identity",
-		Description: `Get the profile of the user authenticated on this request. The identity comes from the verified bearer token; ` +
+		Description: `Get the profile of the user authenticated on this request. ` +
+			`The identity comes from the verified bearer token; ` +
 			`the caller cannot select another user. It never returns a password or other credential.`,
 		InputSchema: tool.GenerateSchema[struct{}](),
 		Annotations: &mcp.ToolAnnotations{Title: "Get Current Identity", ReadOnlyHint: true, OpenWorldHint: new(false)},

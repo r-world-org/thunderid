@@ -13,6 +13,7 @@ sed \
   -e 's#https://<new-cp-management-origin>#https://admin.example.test#' \
   "$ROOT/values-production-example.yaml" > "$TMP/values.yaml"
 
+python3 "$ROOT/test-production-gateway-key.py"
 helm lint "$ROOT" -f "$TMP/values.yaml"
 helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" > "$TMP/rendered.yaml"
 helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" > "$TMP/rendered-upgrade.yaml"
@@ -92,5 +93,36 @@ ruby -ryaml -e '
   end
   puts "Default unchanged; both exact delegation entries preserved on DP for install and upgrade."
 ' "$TMP/default-config.yaml" "$TMP/delegated-config.yaml" "$TMP/upgrade-delegated-config.yaml" "$TMP/delegation.yaml"
+
+
+# Preserve a legacy Service port name/HTTP contract through an explicitly
+# configured, separately qualified same-Pod adapter. Native CP remains HTTPS.
+cat > "$TMP/legacy-adapter.yaml" <<'YAML'
+planes:
+  dp:
+    service:
+      portName: servlet-https
+      targetPort: dp-legacy-http
+extraContainers:
+  - name: fixture-adapter
+    image: example.invalid/fixture
+    ports:
+      - name: dp-legacy-http
+        containerPort: 18090
+        protocol: TCP
+YAML
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" -f "$TMP/legacy-adapter.yaml" --show-only templates/services.yaml > "$TMP/legacy-services.yaml"
+ruby -ryaml -e '
+  services = YAML.load_stream(File.read(ARGV[0]))
+  dp = services.find { |x| x.fetch("metadata").fetch("name") == "thunder-service" }.fetch("spec").fetch("ports").first
+  cp = services.find { |x| x.fetch("metadata").fetch("name") == "thunder-cp-service" }.fetch("spec").fetch("ports").first
+  abort "legacy DP Service contract not preserved" unless dp == {"name"=>"servlet-https", "port"=>8090, "targetPort"=>"dp-legacy-http", "protocol"=>"TCP"}
+  abort "CP Service changed" unless cp == {"name"=>"cp-https", "port"=>8095, "targetPort"=>"cp-https", "protocol"=>"TCP"}
+' "$TMP/legacy-services.yaml"
+if helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set planes.dp.service.targetPort=unknown-port > /dev/null 2>&1; then
+  echo "unknown DP adapter port must fail closed" >&2
+  exit 1
+fi
+grep -q 'targetPort: "dp-https"' "$TMP/rendered.yaml"
 
 echo "Quickstart Helm render assertions passed."

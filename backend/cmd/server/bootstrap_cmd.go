@@ -103,7 +103,7 @@ func parseBootstrapOptions(serverHome string, args []string) (bootstrap.Options,
 		dir = path.Join(serverHome, "bootstrap")
 	}
 	return bootstrap.Options{
-		DefaultsDir:       dir,
+		DefaultsDir:      dir,
 		PreserveExisting: os.Getenv("THUNDERID_BOOTSTRAP_PRESERVE_EXISTING") == "true",
 	}, nil
 }

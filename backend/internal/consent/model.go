@@ -200,3 +200,17 @@ var (
 	consentCreate = auditedChange{audit.EventConsentCreate, audit.ActionCreate}
 	consentUpdate = auditedChange{audit.EventConsentUpdate, audit.ActionUpdate}
 )
+
+// authorizationConsentRecord exposes only the persisted authorization-detail decision and its record identity.
+type authorizationConsentRecord struct {
+	ConsentID              string          `json:"consentId"`
+	AuthorizationID        string          `json:"authorizationId"`
+	Subject                string          `json:"subject"`
+	GroupID                string          `json:"groupId"`
+	AuthorizationUpdatedAt int64           `json:"authorizationUpdatedAt"`
+	ExpiresAt              int64           `json:"expiresAt"`
+	DetailID               string          `json:"detailId"`
+	TypeID                 string          `json:"typeId"`
+	TypeVersion            int             `json:"typeVersion"`
+	Granted                json.RawMessage `json:"granted"`
+}
