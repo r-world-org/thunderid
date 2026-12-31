@@ -1985,6 +1985,73 @@ paths:
                   key: "error.internal_server_error_description"
                   defaultValue: "An unexpected error occurred while processing the request"
 
+  /users/me/authorization-consents/{groupId}:
+    get:
+      tags:
+        - Self
+      summary: Read the current user's active authorization detail consent records
+      description: |
+        Data-plane only. Requires a directly authenticated user with a locally issued access token
+        and the system user-view permission. Returns only that user's persisted, finite, active
+        authorization-detail approvals for the specified application group. This is evidence of
+        consent, not authorization to perform a resource operation. The authorization update time
+        belongs to the record, not necessarily to the individual detail.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Active recorded authorization details
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [consentId, authorizationId, subject, groupId, authorizationUpdatedAt, expiresAt, detailId, typeId, typeVersion, granted]
+                  properties:
+                    consentId:
+                      type: string
+                    authorizationId:
+                      type: string
+                    subject:
+                      type: string
+                    groupId:
+                      type: string
+                    authorizationUpdatedAt:
+                      type: integer
+                      format: int64
+                    expiresAt:
+                      type: integer
+                      format: int64
+                    detailId:
+                      type: string
+                    typeId:
+                      type: string
+                    typeVersion:
+                      type: integer
+                    granted:
+                      type: object
+                      additionalProperties: true
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "403":
+          description: Current identity or permission is insufficient
+        "500":
+          description: Native consent read failed
+
   /users/me/meta:
     get:
       tags:

@@ -82,6 +82,9 @@ catalog:
   zod: 4.6.6
 
 overrides:
+  # Published HTML Minifier 5.6.4 fixes GHSA-8hjf-fpv2-qp3w and GHSA-fqqw-8w82-9whr.
+  # The vulnerable terser fork has no patched release; adapt its CJS consumers to async ESM.
+  html-minifier-terser: npm:html-minifier@5.6.4
   # JUSTIFICATION: Fixes GHSA-w7jw-789q-3m8p and GHSA-395f-4hp3-45gv (quadratic-complexity DoS in
   # shell-quote parse()), and GHSA-pqg4-j6r4-53mv (command injection in quote() via a line terminator
   # in a token after a `{ comment }` token, fixed in 1.11.0). Transitive via docusaurus dev server
@@ -92,7 +95,8 @@ overrides:
   # webpack-bundle-analyzer (^7.3.1, lifted to the 8.x line), via jsdom and @vitest/browser in the tests, and
   # via the optional peer of langsmith (@langchain/core) in the wayfinder sample's ai-agent.
   # Added 2026-05-20, narrowed and raised 2026-12-02. Remove once those packages require ws >=8.23.0.
-  ws@<8.23.0: '^8.23.0'
+  # Also fixes GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
+  ws@<8.23.4: '^8.23.4'
   # JUSTIFICATION: Fixes GHSA-xv26-6w52-cph6 and GHSA-v36f-rjg3-3v46 (message corruption), GHSA-c4gv-fww2-jp3r and
   # GHSA-9g4r-f5gq-qjrr (denial of service), and GHSA-7487-9gcw-9w8w and GHSA-v674-7268-hvqh (memory exhaustion),
   # all fixed by 0.8.1. Transitive via docs -> @docusaurus/core -> webpack-dev-server -> sockjs, whose latest
@@ -178,11 +182,13 @@ overrides:
   # JUSTIFICATION: Fixes GHSA-52cp-r559-cp3m — YAML merge-key chains forcing quadratic CPU consumption,
   # GHSA-5p4m-2wfm-xmqj (CVE-2026-59870) — quadratic CPU consumption in !!omap resolution, and
   # GHSA-2883-xcg3-v3hh — maxTotalMergeKeys does not limit CPU use for empty merge sources.
-  js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  # Also fixes GHSA-2xrw-5p2q-h55j, retaining the 4.x major.
+  js-yaml@>=4.0.0 <4.3.3: 4.3.3
   # JUSTIFICATION: Fixes GHSA-h67p-54hq-rp68 — quadratic-complexity DoS in js-yaml merge key handling,
   # GHSA-5p4m-2wfm-xmqj (CVE-2026-59870) — quadratic CPU consumption in !!omap resolution, and
   # GHSA-2883-xcg3-v3hh — maxTotalMergeKeys does not limit CPU use for empty merge sources.
-  js-yaml@<3.15.2: 3.15.2
+  # Also fixes GHSA-2xrw-5p2q-h55j, retaining the 3.x major.
+  js-yaml@<3.15.3: 3.15.3
   # JUSTIFICATION: Fixes GHSA-64mm-vxmg-q3vj (router host+path substring match bypass) and GHSA-hvp5-3mrg-q5hg
   # (remote crash through an `Upgrade` request outside `pathFilter`), fixed in 2.0.12. Transitive via docs ->
   # @docusaurus/core -> webpack-dev-server, which declares ^2.0.9, so this only keeps affected versions out.
@@ -428,4 +434,7 @@ minimumReleaseAgeExclude:
   - '@wso2/oxygen-ui@1.0.1'
 
 patchedDependencies:
+  '@docusaurus/bundler@3.9.2': patches/@docusaurus__bundler@3.9.2.patch
+  html-webpack-plugin@5.6.7: patches/html-webpack-plugin@5.6.7.patch
+  terser-webpack-plugin@5.6.0: patches/terser-webpack-plugin@5.6.0.patch
   minimatch@3.1.5: patches/minimatch@3.1.5.patch

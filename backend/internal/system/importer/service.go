@@ -517,31 +517,15 @@ func emptyContentError() *tidcommon.ServiceError {
 		tidcommon.I18nMessage{Key: "error.import.emptyContent", DefaultValue: "import content cannot be empty"})
 }
 
-func (s *importService) importResources(
-	ctx context.Context, request *ImportRequest,
-) (*ImportResponse, *tidcommon.ServiceError) {
-	if request == nil || (request.Content == "" && len(request.Deletions) == 0) {
-		return nil, emptyContentError()
-	}
+// validPreserveExistingRequest constrains migration bootstrap to the original create-only runtime path.
+func validPreserveExistingRequest(ctx context.Context, request *ImportRequest, options *ImportOptions) bool {
+	return security.IsRuntimeContext(ctx) && !request.Managed && !request.DryRun &&
+		!options.IsUpsertEnabled() && !options.IsContinueOnErrorEnabled() &&
+		len(request.Deletions) == 0 && len(request.SharingRemovals) == 0 &&
+		request.ProjectID == "" && !options.ThroughDefaultGateway && !options.ForceSharingEdits
+}
 
-	options := withImportDefaults(request.Options)
-	if request.PreserveExisting && (!security.IsRuntimeContext(ctx) || request.Managed || request.DryRun ||
-		options.IsUpsertEnabled() || options.IsContinueOnErrorEnabled() || len(request.Deletions) != 0 || len(request.SharingRemovals) != 0 ||
-		request.ProjectID != "" || options.ThroughDefaultGateway || options.ForceSharingEdits) {
-		return nil, &ErrorInvalidImportRequest
-	}
-	ctx = withForcedSharingEdits(ctx, options)
-	ctx = withManagedImport(ctx, request)
-	if options.Target == importTargetFile {
-		return nil, tidcommon.CustomServiceError(
-			ErrorInvalidImportRequest,
-			tidcommon.I18nMessage{
-				Key:          "error.import.fileTargetNotSupported",
-				DefaultValue: "file target is not supported; use runtime target",
-			},
-		)
-	}
-
+func parseImportDocuments(ctx context.Context, request *ImportRequest) ([]parsedDocument, *tidcommon.ServiceError) {
 	// A request may carry only deletions, in which case there is no payload to resolve or parse.
 	var docs []parsedDocument
 	if request.Content != "" {
@@ -556,6 +540,47 @@ func (s *importService) importResources(
 			log.GetLogger().Warn(ctx, "Import YAML parsing failed", log.String("error", err.Error()))
 			return nil, &ErrorInvalidYAMLContent
 		}
+	}
+
+	return docs, nil
+}
+
+func importedDocumentFlowID(doc parsedDocument) string {
+	if doc.ResourceType == resourceTypeFlow {
+		var flowReq providers.CompleteFlowDefinition
+		if err := doc.Node.Decode(&flowReq); err == nil {
+			return flowReq.ID
+		}
+	}
+	return ""
+}
+
+func (s *importService) importResources(
+	ctx context.Context, request *ImportRequest,
+) (*ImportResponse, *tidcommon.ServiceError) {
+	if request == nil || (request.Content == "" && len(request.Deletions) == 0) {
+		return nil, emptyContentError()
+	}
+
+	options := withImportDefaults(request.Options)
+	if request.PreserveExisting && !validPreserveExistingRequest(ctx, request, options) {
+		return nil, &ErrorInvalidImportRequest
+	}
+	ctx = withForcedSharingEdits(ctx, options)
+	ctx = withManagedImport(ctx, request)
+	if options.Target == importTargetFile {
+		return nil, tidcommon.CustomServiceError(
+			ErrorInvalidImportRequest,
+			tidcommon.I18nMessage{
+				Key:          "error.import.fileTargetNotSupported",
+				DefaultValue: "file target is not supported; use runtime target",
+			},
+		)
+	}
+
+	docs, parseErr := parseImportDocuments(ctx, request)
+	if parseErr != nil {
+		return nil, parseErr
 	}
 
 	plan := newRemovalPlan(request.SharingRemovals, docs, request.DryRun)
@@ -584,13 +609,7 @@ func (s *importService) importResources(
 				break // Migration bootstrap is fail closed, regardless of caller options.
 			}
 		}
-		originalFlowID := ""
-		if doc.ResourceType == resourceTypeFlow {
-			var flowReq providers.CompleteFlowDefinition
-			if err := doc.Node.Decode(&flowReq); err == nil {
-				originalFlowID = flowReq.ID
-			}
-		}
+		originalFlowID := importedDocumentFlowID(doc)
 
 		pendingBefore := len(mandating)
 		docCtx, replayReport := sharing.WithReplayReport(ctx)

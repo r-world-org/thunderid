@@ -35,6 +35,58 @@ spec:
         runAsUser: {{ .Values.deployment.securityContext.runAsUser }}
         runAsGroup: {{ .Values.deployment.securityContext.runAsGroup }}
         fsGroup: {{ .Values.deployment.securityContext.fsGroup }}
+      # Derive browser assets from the pinned image, not the persisted setup job.
+      initContainers:
+        - name: render-console-origin
+          image: {{ include "thunderid-quickstart.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: DP_ORIGIN
+              value: {{ .Values.planes.dp.publicUrl | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cd /opt/thunderid-quickstart/cp
+              awk -v origin="$DP_ORIGIN" '
+                BEGIN { split(substr(origin, 9), addr, ":") }
+                /^  trusted_issuer: \{$/ { issuer++; block = 1 }
+                /^  gate_client: \{$/ { gate++; block = 1 }
+                block && /^    hostname: "localhost",$/ {
+                  print "    public_url: \"" origin "\","
+                  print "    hostname: \"" addr[1] "\","
+                  hosts++
+                  next
+                }
+                block && /^    port: 8090,$/ {
+                  print "    port: " (addr[2] ? addr[2] : 443) ","
+                  ports++
+                  next
+                }
+                block && /^    public_url:/ { exit 1 }
+                block && /^  },$/ { block = 0 }
+                { print }
+                END { if (issuer != 1 || gate != 1 || hosts != 2 || ports != 2 || block) exit 1 }
+              ' apps/console/config.js > /rendered/config.js
+              grep -q 'client_id: "CP_CONSOLE"' /rendered/config.js
+              awk -v origin="$DP_ORIGIN" '
+                /^        connect-src:$/ { connect = 1; print; next }
+                connect && /^          - "https:\/\/localhost:8090"$/ {
+                  print "          - \"" origin "\""
+                  count++
+                  next
+                }
+                !/^          - / { connect = 0 }
+                { print }
+                END { if (count != 1) exit 1 }
+              ' config/resources/server_configs/csp.yaml > /rendered/csp.yaml
+          volumeMounts:
+            - name: console-config
+              mountPath: /rendered
       containers:
         - name: thunderid-quickstart
           image: {{ include "thunderid-quickstart.image" . }}
@@ -111,6 +163,18 @@ spec:
               mountPath: /opt/thunderid-quickstart/cp/deployment.yaml
               subPath: cp-deployment.yaml
               readOnly: true
+            - name: deployment-config
+              mountPath: /opt/thunderid-quickstart/dp/config/resources/server_configs/cp-console-cors.yaml
+              subPath: cp-console-cors.yaml
+              readOnly: true
+            - name: console-config
+              mountPath: /opt/thunderid-quickstart/cp/apps/console/config.js
+              subPath: config.js
+              readOnly: true
+            - name: console-config
+              mountPath: /opt/thunderid-quickstart/cp/config/resources/server_configs/csp.yaml
+              subPath: csp.yaml
+              readOnly: true
             - name: tmp
               mountPath: /tmp
             {{- with .Values.extraVolumeMounts }}
@@ -120,6 +184,8 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       volumes:
+        - name: console-config
+          emptyDir: {}
         - name: dp-database
           persistentVolumeClaim:
             claimName: {{ include "thunderid-quickstart.dpDatabaseClaim" . }}

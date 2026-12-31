@@ -60,62 +60,7 @@ func (s *importService) preserveMigratedDefault(ctx context.Context, doc parsedD
 		return fail("migration default document requires an exact resource ID")
 	}
 	var err *tidcommon.ServiceError
-	switch doc.ResourceType {
-	case resourceTypeOrganizationUnit:
-		if s.ouService == nil {
-			return fail("organization unit adapter unavailable")
-		}
-		_, err = s.ouService.GetOrganizationUnit(ctx, key.ID)
-	case resourceTypeEntityType, resourceTypeAgentType:
-		if s.entityTypeService == nil {
-			return fail("entity type adapter unavailable")
-		}
-		category := entitytype.TypeCategoryUser
-		if doc.ResourceType == resourceTypeAgentType {
-			category = entitytype.TypeCategoryAgent
-		}
-		_, err = s.entityTypeService.GetEntityType(ctx, category, key.ID, false)
-	case resourceTypeResourceServer:
-		if s.resourceService == nil {
-			return fail("resource server adapter unavailable")
-		}
-		_, err = s.resourceService.GetResourceServer(ctx, key.ID)
-	case resourceTypeFlow:
-		if s.flowService == nil {
-			return fail("flow adapter unavailable")
-		}
-		_, err = s.flowService.GetFlow(ctx, key.ID)
-	case resourceTypeTheme:
-		if s.themeService == nil {
-			return fail("theme adapter unavailable")
-		}
-		_, err = s.themeService.GetTheme(ctx, key.ID)
-	case resourceTypeLayout:
-		if s.layoutService == nil {
-			return fail("layout adapter unavailable")
-		}
-		_, err = s.layoutService.GetLayout(ctx, key.ID)
-	case resourceTypeApplication:
-		if s.applicationService == nil {
-			return fail("application adapter unavailable")
-		}
-		_, err = s.applicationService.GetApplication(ctx, key.ID)
-	case resourceTypeUser:
-		if s.userService == nil {
-			return fail("user adapter unavailable")
-		}
-		_, err = s.userService.GetUser(ctx, key.ID, false)
-	case resourceTypeGroup:
-		if s.groupService == nil {
-			return fail("group adapter unavailable")
-		}
-		_, err = s.groupService.GetGroup(ctx, key.ID, false)
-	case resourceTypeRole:
-		if s.roleService == nil {
-			return fail("role adapter unavailable")
-		}
-		_, err = s.roleService.GetRoleWithPermissions(ctx, key.ID)
-	case resourceTypeNotificationTemplate:
+	if doc.ResourceType == resourceTypeNotificationTemplate {
 		if s.notifTemplateService == nil || key.Handle == "" || key.Channel == "" {
 			return fail("notification template adapter, channel or handle missing")
 		}
@@ -128,8 +73,12 @@ func (s *importService) preserveMigratedDefault(ctx context.Context, doc parsedD
 			return fail("migration template handle identifies a different resource; explicit reconciliation required")
 		}
 		err = lookupErr
-	default:
-		return fail("unsupported migrated bootstrap resource kind")
+	} else {
+		var failure string
+		err, failure = s.lookupMigratedResource(ctx, doc, key.ID)
+		if failure != "" {
+			return fail(failure)
+		}
 	}
 	if err == nil {
 		return skip(key.ID, "retained existing migrated resource")
@@ -147,4 +96,70 @@ func (s *importService) preserveMigratedDefault(ctx context.Context, doc parsedD
 		return ImportItemOutcome{}, false
 	}
 	return serviceErrorOutcome(doc.ResourceType, key.ID, key.Name, operationSkip, err), true
+}
+
+// lookupMigratedResource performs only the exact-ID read for a non-template built-in default.
+func (s *importService) lookupMigratedResource(
+	ctx context.Context, doc parsedDocument, id string,
+) (*tidcommon.ServiceError, string) {
+	var err *tidcommon.ServiceError
+	switch doc.ResourceType {
+	case resourceTypeOrganizationUnit:
+		if s.ouService == nil {
+			return nil, "organization unit adapter unavailable"
+		}
+		_, err = s.ouService.GetOrganizationUnit(ctx, id)
+	case resourceTypeEntityType, resourceTypeAgentType:
+		if s.entityTypeService == nil {
+			return nil, "entity type adapter unavailable"
+		}
+		category := entitytype.TypeCategoryUser
+		if doc.ResourceType == resourceTypeAgentType {
+			category = entitytype.TypeCategoryAgent
+		}
+		_, err = s.entityTypeService.GetEntityType(ctx, category, id, false)
+	case resourceTypeResourceServer:
+		if s.resourceService == nil {
+			return nil, "resource server adapter unavailable"
+		}
+		_, err = s.resourceService.GetResourceServer(ctx, id)
+	case resourceTypeFlow:
+		if s.flowService == nil {
+			return nil, "flow adapter unavailable"
+		}
+		_, err = s.flowService.GetFlow(ctx, id)
+	case resourceTypeTheme:
+		if s.themeService == nil {
+			return nil, "theme adapter unavailable"
+		}
+		_, err = s.themeService.GetTheme(ctx, id)
+	case resourceTypeLayout:
+		if s.layoutService == nil {
+			return nil, "layout adapter unavailable"
+		}
+		_, err = s.layoutService.GetLayout(ctx, id)
+	case resourceTypeApplication:
+		if s.applicationService == nil {
+			return nil, "application adapter unavailable"
+		}
+		_, err = s.applicationService.GetApplication(ctx, id)
+	case resourceTypeUser:
+		if s.userService == nil {
+			return nil, "user adapter unavailable"
+		}
+		_, err = s.userService.GetUser(ctx, id, false)
+	case resourceTypeGroup:
+		if s.groupService == nil {
+			return nil, "group adapter unavailable"
+		}
+		_, err = s.groupService.GetGroup(ctx, id, false)
+	case resourceTypeRole:
+		if s.roleService == nil {
+			return nil, "role adapter unavailable"
+		}
+		_, err = s.roleService.GetRoleWithPermissions(ctx, id)
+	default:
+		return nil, "unsupported migrated bootstrap resource kind"
+	}
+	return err, ""
 }

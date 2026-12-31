@@ -626,6 +626,8 @@ func activatePermissions(p *SystemPermissions) {
 		// Listed before their parent wildcards so they always win on first-match.
 		{"GET /users/me", ""},
 		{"PUT /users/me", ""},
+		// Approval readback is management-only, even for the current user.
+		{"GET /users/me/authorization-consents/*", p.UserView},
 		{"GET /users/me/**", ""},
 		{"PUT /users/me/**", ""},
 		{"DELETE /users/me/sessions", ""},
@@ -884,11 +886,11 @@ func activatePermissions(p *SystemPermissions) {
 		"list_organization_units": p.OUListRoots,
 
 		// User tools, at the permissions of the user API they act through.
-		"list_users":            p.UserView,
-		"get_user":              p.UserView,
-		"get_current_identity":  p.UserView,
-		"update_user":           p.UserUpdate,
-		"create_user": p.UserCreate,
+		"list_users":           p.UserView,
+		"get_user":             p.UserView,
+		"get_current_identity": p.UserView,
+		"update_user":          p.UserUpdate,
+		"create_user":          p.UserCreate,
 
 		// User type tools.
 		"list_user_types": p.UserTypeView,

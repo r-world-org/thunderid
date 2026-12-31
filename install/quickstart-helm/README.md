@@ -2,7 +2,7 @@
 
 This chart deploys the **official combined Quickstart image**. The Data Plane and Control Plane run in one Pod and one container, as required by the current Quickstart package: the CP reaches the DP through localhost, and the setup process establishes their shared TLS and management-key relationship.
 
-The chart exposes separate Services for DP (8090) and CP (8095). It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
+The chart exposes separate Services for DP (8090) and CP (8095). Native DP HTTPS is the default. For an existing HTTP Service contract, `planes.dp.service.portName` and `planes.dp.service.targetPort` may preserve the old port name and select exactly one named TCP port on an independently qualified existing same-Pod sidecar. This does not change DP native HTTPS or the CP-to-DP localhost TLS path. Before adopting an adapter, verify its upstream certificate validation, network policy, OAuth/issuer and rollback behavior; never expose a new unrestricted route or disable certificate verification. It also supports additional sidecars, volumes, mounts and optional Services. The current PLN-87 Envoy sidecar remains in the same Pod; its existing 8443 Service stays externally managed by the platform/GitOps owner and is not recreated by this chart.
 
 ## Important architecture and safety constraints
 
@@ -15,6 +15,50 @@ The chart exposes separate Services for DP (8090) and CP (8095). It also support
 - The DP-to-CP management key is read from an existing Secret. Only its SHA-256 digest is rendered into the DP ConfigMap. Do not put plaintext credentials in values files.
 - Gateway key rotation is a separate operation: updating the Secret and hash alone is not sufficient because the matching key is also persisted in the CP gateway record.
 - Existing production data must be migrated and restored into the target DP/CP database PVCs before installing this chart. Set persistence.requirePrepopulated=true for adoption; an empty DB claim then fails closed instead of being seeded with default Quickstart data. Fresh non-production installs may leave it false to seed empty claims from the image.
+
+## Browser sign-in
+
+The init container renders the packaged CP console issuer, Gate URL and CSP
+`connect-src` from `planes.dp.publicUrl` at each Pod start. Only those two
+browser files are mounted read-only from a Pod-local volume. The server's
+in-Pod JWKS address stays on localhost. Unexpected package layouts fail closed.
+
+Before rollout, verify the DP permits the exact CP browser origin for CORS,
+the CP resource identifier matches `planes.cp.publicUrl`, and the existing
+`CP_CONSOLE` client has that origin plus `/console` for both redirects.
+Inspect any overriding CSP policy too. An existing setup marker skips bootstrap:
+this change never rewrites stored clients or policies. Stop on a mismatch.
+Verify the served console config, authorize and token destinations, callback
+and authenticated API response before accepting the rollout.
+
+### Public console origin and retained installations
+
+The DP adds exactly `planes.cp.publicUrl` through its read-only CORS layer.
+The existing writable layer, CP trust policy, private JWKS URL and client
+redirects are not replaced. On first setup the chart uses the same origin
+for the packaged Control Plane resource identifier. An unknown seed fails
+closed. The local, non-Helm pack is unchanged.
+
+A retained setup marker **does not migrate** a stored resource. Before rollout:
+
+1. Check the DP's managed Control Plane resource ID `01900000-0000-7000-8000-000000000021`,
+   the client redirect and logout URIs, and the full resources, actions and sharing
+   policies against a protected export. Stop on drift, collision or missing evidence.
+2. From the repository root, render the proposed resource offline (no network or credentials):
+
+   ```sh
+   CP_CONSOLE_URL=https://admin.example.test/console sh install/quickstart-helm/files/render-cp-resource.sh \
+     backend/cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml
+   ```
+
+   Use the approved CP origin instead of the example. Compare the complete document
+   against the original: only the identifier may differ. Retain the exact previous
+   document for rollback. Never submit a partial tree: managed import prunes omitted
+   children. Dry run alone does not prove child preservation.
+3. Separately authorize any reconciliation through the existing managed import owner.
+   Verify the same ID, unchanged permissions, correct audience and both callbacks.
+   Do not replay setup, edit SQLite or widen the audience. Rolling the chart back
+   removes the added CORS layer but does not undo an independently approved import.
 
 ## Migration boundary
 
@@ -42,6 +86,24 @@ At minimum provide:
 - Database/certificate PVC names or allow the chart to create retained PVCs.
 
 See values-production-example.yaml for the current Thunder release naming and PLN-87 sidecar preservation wiring. It contains placeholders for release-specific origins, digests, and the gateway key hash.
+
+### One-time gateway key custody
+
+Use the existing authorized Secret-custody path for `thunder` and a single immutable Kubernetes Secret named `thunder-quickstart-gateway-key` with key `management-api-key`. ESO may be used where a controller already manages the target namespace. Installing its CRDs alone does not supply a controller. If the namespace has no ESO controller, do not broaden another namespace's controller or deploy a new one just to initialize the key.
+
+The separately invoked [provision-production-gateway-key.py](provision-production-gateway-key.py) performs the native one-time Kubernetes Secret create using the already-authorized operator. It requires the exact cluster context and verified `thunder` namespace UID, refuses existing Secrets, performs server-side dry run and uses atomic create with `immutable: true`. The key is generated in process with 384 bits of randomness, passed only on stdin to kubectl, and never printed or placed in Helm values. The readback contains only the Secret name/UID and exact SHA-256 digest. On an ambiguous create outcome, inspect using `verify`; never repeat a create blindly. No Helm hook/controller owns or changes the Secret.
+
+~~~bash
+python3 install/quickstart-helm/provision-production-gateway-key.py \
+  --context "$APPROVED_CONTEXT" --namespace-uid "$VERIFIED_THUNDER_NAMESPACE_UID" --mode dry-run
+# Only after the normal source review/merge and Owner authorization:
+python3 install/quickstart-helm/provision-production-gateway-key.py \
+  --context "$APPROVED_CONTEXT" --namespace-uid "$VERIFIED_THUNDER_NAMESPACE_UID" --mode create
+~~~
+
+Bind `gatewayKey.secretName=thunder-quickstart-gateway-key`, `gatewayKey.secretKey=management-api-key`, and the verified hash to `gatewayKey.sha256`. Preserve this Secret across every ordinary upgrade and rollback; never delete or regenerate it to retry setup. Rotation requires a separate coordinated DP/CP gateway-record operation, not replacement of the live key.
+
+This prerequisite does not authorize installation, route exposure, production database migration, or new role/scope grants. The separate private CP origin and route, delegated OAuth regression, retained PVC migration, and rollback qualification remain required.
 
 ## Install and inspect
 

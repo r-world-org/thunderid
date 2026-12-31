@@ -13,6 +13,7 @@ sed \
   -e 's#https://<new-cp-management-origin>#https://admin.example.test#' \
   "$ROOT/values-production-example.yaml" > "$TMP/values.yaml"
 
+python3 "$ROOT/test-production-gateway-key.py"
 helm lint "$ROOT" -f "$TMP/values.yaml"
 helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" > "$TMP/rendered.yaml"
 helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" > "$TMP/rendered-upgrade.yaml"
@@ -92,5 +93,137 @@ ruby -ryaml -e '
   end
   puts "Default unchanged; both exact delegation entries preserved on DP for install and upgrade."
 ' "$TMP/default-config.yaml" "$TMP/delegated-config.yaml" "$TMP/upgrade-delegated-config.yaml" "$TMP/delegation.yaml"
+
+
+# Preserve a legacy Service port name/HTTP contract through an explicitly
+# configured, separately qualified same-Pod adapter. Native CP remains HTTPS.
+cat > "$TMP/legacy-adapter.yaml" <<'YAML'
+planes:
+  dp:
+    service:
+      portName: servlet-https
+      targetPort: dp-legacy-http
+extraContainers:
+  - name: fixture-adapter
+    image: example.invalid/fixture
+    ports:
+      - name: dp-legacy-http
+        containerPort: 18090
+        protocol: TCP
+YAML
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" -f "$TMP/legacy-adapter.yaml" --show-only templates/services.yaml > "$TMP/legacy-services.yaml"
+ruby -ryaml -e '
+  services = YAML.load_stream(File.read(ARGV[0]))
+  dp = services.find { |x| x.fetch("metadata").fetch("name") == "thunder-service" }.fetch("spec").fetch("ports").first
+  cp = services.find { |x| x.fetch("metadata").fetch("name") == "thunder-cp-service" }.fetch("spec").fetch("ports").first
+  abort "legacy DP Service contract not preserved" unless dp == {"name"=>"servlet-https", "port"=>8090, "targetPort"=>"dp-legacy-http", "protocol"=>"TCP"}
+  abort "CP Service changed" unless cp == {"name"=>"cp-https", "port"=>8095, "targetPort"=>"cp-https", "protocol"=>"TCP"}
+' "$TMP/legacy-services.yaml"
+if helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" --set planes.dp.service.targetPort=unknown-port > /dev/null 2>&1; then
+  echo "unknown DP adapter port must fail closed" >&2
+  exit 1
+fi
+grep -q 'targetPort: "dp-https"' "$TMP/rendered.yaml"
+
+# Exercise the rendered init command against the actual Quickstart packaging rules.
+mkdir -p "$TMP/cp/apps/console" "$TMP/cp/config/resources/server_configs" "$TMP/out"
+cp_dir="$TMP/cp"
+cp "$ROOT/../../frontend/apps/console/public/config.js" "$cp_dir/apps/console/config.js"
+cp "$ROOT/../../backend/cmd/server/config/resources/server_configs/csp.yaml" \
+   "$cp_dir/config/resources/server_configs/csp.yaml"
+# Only the two browser assets from build.sh, without a full image build.
+sed -n '/^    # The CP Console has no login/,/^    # allow_private_addresses lets/p' \
+  "$ROOT/../../build.sh" > "$TMP/package-console.sh"
+cp_dir="$cp_dir" CONSOLE_APP_DIST_DIR=apps/console QUICKSTART_DP_PORT=8090 bash -eu "$TMP/package-console.sh"
+
+for manifest in rendered rendered-upgrade; do
+  ruby -ryaml -e '
+    docs = YAML.load_stream(File.read(ARGV[0]))
+    pod = docs.find { |x| x["kind"] == "Deployment" }.dig("spec","template","spec")
+    app = pod.fetch("containers").first
+    init = pod.fetch("initContainers").find { |x| x["name"] == "render-console-origin" }
+    abort unless init["image"] == app["image"] && init["command"] == ["/bin/sh", "-ec"]
+    abort unless init.fetch("env") == [{"name"=>"DP_ORIGIN","value"=>"https://auth.rnow.online"}]
+    mounts = app.fetch("volumeMounts").select { |m| m["name"] == "console-config" }
+    abort unless mounts.map { |m| m["subPath"] }.sort == %w[config.js csp.yaml]
+    abort unless mounts.all? { |m| m["readOnly"] && m["mountPath"].end_with?("/" + m["subPath"]) }
+    puts init.fetch("args").first
+  ' "$TMP/$manifest.yaml" > "$TMP/init.sh"
+  grep -q 'jwks_url: "https://localhost:8090/oauth2/jwks"' "$TMP/$manifest.yaml"
+  grep -A1 'name: CP_CONSOLE_URL' "$TMP/$manifest.yaml" | grep -q '"https://admin.example.test/console"'
+done
+
+sed -e "s|/opt/thunderid-quickstart/cp|\"$cp_dir\"|" -e "s|/rendered/|$TMP/out/|g" \
+  "$TMP/init.sh" > "$TMP/local.sh"
+for origin in https://auth.rnow.online https://issuer.example.test:9443; do
+  DP_ORIGIN="$origin" /bin/sh -ec "$(cat "$TMP/local.sh")"
+  test "$(grep -Fc "public_url: \"$origin\"," "$TMP/out/config.js")" = 2
+  grep -q 'client_id: "CP_CONSOLE"' "$TMP/out/config.js"
+  node - "$TMP/out/config.js" "$origin" <<'JS'
+const assert = require('node:assert/strict');
+const window = {};
+require('node:vm').runInNewContext(require('node:fs').readFileSync(process.argv[2], 'utf8'), {window});
+const config = window.__THUNDERID_RUNTIME_CONFIG__;
+const expected = new URL(process.argv[3]);
+for (const key of ['trusted_issuer', 'gate_client']) {
+  assert.equal(config[key].public_url, expected.origin);
+  assert.equal(config[key].hostname, expected.hostname);
+  assert.equal(config[key].port, Number(expected.port || 443));
+}
+assert.equal(config.client.base, '/console');
+assert.equal(config.trusted_issuer.client_id, 'CP_CONSOLE');
+JS
+  grep -Fq "\"$origin\"" "$TMP/out/csp.yaml"
+  if grep -Eq 'hostname: "localhost"|port: 8090' "$TMP/out/config.js" || grep -q localhost "$TMP/out/csp.yaml"; then
+    exit 1
+  fi
+done
+# A different packaged asset layout must not silently ship a broken issuer.
+echo 'window.__THUNDERID_RUNTIME_CONFIG__ = {};' > "$cp_dir/apps/console/config.js"
+if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
+  echo "missing issuer accepted" >&2
+  exit 1
+fi
+for bad in 'https://user@issuer.test' 'https://issuer.test?query' 'https://issuer.test:99999'; do
+  if helm template thunder "$ROOT" -f "$TMP/values.yaml" --set-string "planes.dp.publicUrl=$bad" >/dev/null 2>&1; then
+    echo "invalid issuer accepted" >&2
+    exit 1
+  fi
+done
+
+# The browser origin is added only to the DP's read-only CORS layer.
+ruby -ryaml -e '
+  ARGV.each do |file|
+    docs = YAML.load_stream(File.read(file)).compact
+    data = docs.find { |x| x["kind"] == "ConfigMap" }.fetch("data")
+    cors = YAML.safe_load(data.fetch("cp-console-cors.yaml"))
+    abort unless cors == {"resource_type"=>"server_config", "name"=>"cors",
+                         "value"=>{"allowedOrigins"=>["https://admin.example.test"]}}
+    pod = docs.find { |x| x["kind"] == "Deployment" }.dig("spec","template","spec")
+    mount = pod["containers"].first["volumeMounts"].find { |m| m["subPath"] == "cp-console-cors.yaml" }
+    abort unless mount && mount["readOnly"] && mount["name"] == "deployment-config" &&
+      mount["mountPath"] == "/opt/thunderid-quickstart/dp/config/resources/server_configs/cp-console-cors.yaml"
+    setup = docs.find { |x| x["kind"] == "Job" }.dig("spec","template","spec","containers").first
+    abort unless setup["volumeMounts"].any? { |m| m["readOnly"] && m["subPath"] == "render-cp-resource.sh" }
+    abort unless setup["args"].first.include?("QUICKSTART_SETUP_MARKER")
+  end
+' "$TMP/rendered.yaml" "$TMP/rendered-upgrade.yaml"
+
+seed="$ROOT/../../backend/cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml"
+render="$ROOT/files/render-cp-resource.sh"
+for origin in https://admin.example.test https://cp.example.test:9443; do
+  CP_CONSOLE_URL="$origin/console" sh "$render" "$seed" > "$TMP/resource.yaml"
+  sed "s|^identifier: https://localhost:8095$|identifier: $origin|" "$seed" > "$TMP/expected.yaml"
+  cmp "$TMP/expected.yaml" "$TMP/resource.yaml"
+  grep -Fxq "identifier: $origin" "$TMP/resource.yaml"
+done
+for bad in http://example.test/console https://evil.example/other/console https://user@cp.example/console; do
+  if CP_CONSOLE_URL="$bad" sh "$render" "$seed" > /dev/null; then exit 1; fi
+done
+sed '/handle: view/d' "$seed" > "$TMP/changed.yaml"
+if CP_CONSOLE_URL=https://admin.example.test/console sh "$render" "$TMP/changed.yaml" 2>/dev/null; then
+  echo "changed resource tree accepted" >&2
+  exit 1
+fi
 
 echo "Quickstart Helm render assertions passed."
