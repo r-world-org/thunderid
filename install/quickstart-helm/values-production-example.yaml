@@ -35,7 +35,7 @@ planes:
       existingClaim: thunder-quickstart-cp-certs-pvc
 
 gatewayKey:
-  secretName: "<eso-managed-quickstart-gateway-key-secret>"
+  secretName: thunder-quickstart-gateway-key
   secretKey: management-api-key
   sha256: "<64-character-sha256-hex-of-the-same-secret>"
 
