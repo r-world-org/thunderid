@@ -16,6 +16,21 @@ The chart exposes separate Services for DP (8090) and CP (8095). Native DP HTTPS
 - Gateway key rotation is a separate operation: updating the Secret and hash alone is not sufficient because the matching key is also persisted in the CP gateway record.
 - Existing production data must be migrated and restored into the target DP/CP database PVCs before installing this chart. Set persistence.requirePrepopulated=true for adoption; an empty DB claim then fails closed instead of being seeded with default Quickstart data. Fresh non-production installs may leave it false to seed empty claims from the image.
 
+## Browser sign-in
+
+The init container renders the packaged CP console issuer, Gate URL and CSP
+`connect-src` from `planes.dp.publicUrl` at each Pod start. Only those two
+browser files are mounted read-only from a Pod-local volume. The server's
+in-Pod JWKS address stays on localhost. Unexpected package layouts fail closed.
+
+Before rollout, verify the DP permits the exact CP browser origin for CORS,
+the CP resource identifier matches `planes.cp.publicUrl`, and the existing
+`CP_CONSOLE` client has that origin plus `/console` for both redirects.
+Inspect any overriding CSP policy too. An existing setup marker skips bootstrap:
+this change never rewrites stored clients or policies. Stop on a mismatch.
+Verify the served console config, authorize and token destinations, callback
+and authenticated API response before accepting the rollout.
+
 ## Migration boundary
 
 Use the conversion candidate in [PR #29](https://github.com/r-world-org/thunderid/pull/29) to create:
