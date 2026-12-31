@@ -51,6 +51,7 @@ func (s *AuthorizationConsentHandlerTestSuite) TestUnauthenticatedAndUntrustedCa
 
 func (s *AuthorizationConsentHandlerTestSuite) TestOnlyCurrentApprovedDetails() {
 	const now int64 = 100
+	const otherIdentity = "other"
 	valid := func() *Consent {
 		return &Consent{
 			ID: "consent", GroupID: "app", Status: ConsentStatusActive, ValidityTime: 200,
@@ -82,8 +83,8 @@ func (s *AuthorizationConsentHandlerTestSuite) TestOnlyCurrentApprovedDetails() 
 		name string
 		edit func(*Consent)
 	}{
-		{"other user", func(c *Consent) { c.Authorizations[0].UserID = "other" }},
-		{"other group", func(c *Consent) { c.GroupID = "other" }},
+		{"other user", func(c *Consent) { c.Authorizations[0].UserID = otherIdentity }},
+		{"other group", func(c *Consent) { c.GroupID = otherIdentity }},
 		{"expired", func(c *Consent) { c.ValidityTime = now }},
 		{"unbounded", func(c *Consent) { c.ValidityTime = 0 }},
 		{"inactive", func(c *Consent) { c.Status = ConsentStatusExpired }},
@@ -93,7 +94,7 @@ func (s *AuthorizationConsentHandlerTestSuite) TestOnlyCurrentApprovedDetails() 
 		{"multiple users", func(c *Consent) { c.Authorizations = append(c.Authorizations, c.Authorizations[0]) }},
 		{"denied detail", func(c *Consent) { c.Purposes[0].Elements[0].IsUserApproved = false }},
 		{"unknown type version", func(c *Consent) { c.Purposes[0].Elements[0].TypeVersion = 0 }},
-		{"wrong purpose", func(c *Consent) { c.Purposes[0].Name = "other" }},
+		{"wrong purpose", func(c *Consent) { c.Purposes[0].Name = otherIdentity }},
 		{"malformed grant", func(c *Consent) { c.Purposes[0].Elements[0].Granted = json.RawMessage(`null`) }},
 	} {
 		s.Run(test.name, func() {

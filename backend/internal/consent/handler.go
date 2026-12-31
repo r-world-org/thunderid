@@ -32,7 +32,8 @@ func (h *authorizationConsentHandler) get(w http.ResponseWriter, r *http.Request
 	group := r.PathValue("groupId")
 	if subject == "" || !security.IsSelfIssued(ctx) || security.IsDelegated(ctx) ||
 		security.IsManagementAPIKey(ctx) || security.IsRecordedCaller(ctx) || security.IsRuntimeContext(ctx) ||
-		!security.HasSufficientSystemPermission(security.GetPermissions(ctx), security.GetSystemPermissions().UserView) {
+		!security.HasSufficientSystemPermission(
+			security.GetPermissions(ctx), security.GetSystemPermissions().UserView) {
 		writeApprovalError(w, r, http.StatusForbidden, &tidcommon.ErrorUnauthorized)
 		return
 	}
