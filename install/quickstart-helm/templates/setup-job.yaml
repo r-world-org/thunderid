@@ -82,7 +82,17 @@ spec:
         - name: quickstart-setup
           image: {{ include "thunderid-quickstart.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["./setup.sh"]
+          # Only prepare the image-local seed before first setup. Never replay managed
+          # import or modify a persisted resource during a marked upgrade.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              if [ ! -f "$QUICKSTART_SETUP_MARKER" ]; then
+                seed=dp/cp-sign-in/00-control-plane-resource-server.yaml
+                sh /console-origin/render.sh "$seed" > "$seed.new"
+                mv "$seed.new" "$seed"
+              fi
+              exec ./setup.sh
           env:
             - name: ADMIN_USERNAME
               {{- if .Values.admin.usernameSecret.name }}
@@ -135,6 +145,10 @@ spec:
             - name: deployment-config
               mountPath: /opt/thunderid-quickstart/cp/deployment.yaml
               subPath: cp-deployment.yaml
+              readOnly: true
+            - name: deployment-config
+              mountPath: /console-origin/render.sh
+              subPath: render-cp-resource.sh
               readOnly: true
             - name: tmp
               mountPath: /tmp
