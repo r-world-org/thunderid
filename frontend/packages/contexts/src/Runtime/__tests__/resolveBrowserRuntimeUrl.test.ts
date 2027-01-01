@@ -52,6 +52,8 @@ describe('resolveBrowserRuntimeUrl', () => {
 
   it('requires an explicitly configured non-generic trusted issuer', () => {
     expect(resolveBrowserRuntimeUrl(internal, {runtime_gateway_alias: config.runtime_gateway_alias})).toBe(internal);
-    expect(resolveBrowserRuntimeUrl(internal, {...config, trusted_issuer: {...trusted, type: 'generic'}})).toBe(internal);
+    expect(resolveBrowserRuntimeUrl(internal, {...config, trusted_issuer: {...trusted, type: 'generic'}})).toBe(
+      internal,
+    );
   });
 });
