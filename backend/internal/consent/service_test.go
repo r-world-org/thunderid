@@ -5,6 +5,7 @@ package consent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -591,4 +592,52 @@ func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_CommitError() {
 
 	s.ErrorIs(err, commitErr)
 	s.Zero(deleted)
+}
+
+func (s *ConsentServiceTestSuite) TestSearchConsents_EvidenceOnlyIsolated() {
+	stored := []*Consent{
+		{ID: "normal", Status: ConsentStatusActive},
+		{ID: "receipt", Status: ConsentStatusActive, Properties: ConsentProperties{EvidenceOnly: true}},
+	}
+	s.mockStore.On("SearchConsents", mock.Anything, mock.Anything).Return(stored, nil)
+	records, svcErr := s.service.SearchConsents(context.Background(), ConsentFilter{GroupID: "app"})
+	s.Nil(svcErr)
+	s.Require().Len(records, 1)
+	s.Equal("normal", records[0].ID)
+	records, svcErr = s.service.SearchConsents(context.Background(), ConsentFilter{
+		GroupID: "app", IncludeEvidenceOnly: true,
+	})
+	s.Nil(svcErr)
+	s.Len(records, 2)
+}
+
+func (s *ConsentServiceTestSuite) TestEvidenceReceiptIDStableAndIsolated() {
+	req := &ConsentRequest{
+		GroupID: "app", ValidityTime: time.Now().Add(time.Minute).Unix(),
+		Properties: ConsentProperties{EvidenceOnly: true},
+		Purposes: []ConsentPurposeItem{{
+			Name: AuthorizationDetailPurposeName("app"),
+			Elements: []ConsentElementApproval{{
+				Name: "detail", Namespace: NamespaceAuthorizationDetail, IsUserApproved: true,
+				TypeID: "type", TypeVersion: 1, Granted: json.RawMessage(`{"request":"original"}`),
+			}},
+		}},
+		Authorizations: []ConsentAuthorizationRequest{{
+			UserID: "owner", Type: AuthorizationTypeAuthorization, Status: AuthorizationStatusApproved,
+		}},
+	}
+	first, err := evidenceReceiptID(req)
+	s.Require().NoError(err)
+	req.ValidityTime += 10
+	req.Purposes[0].Elements[0].Name = "another-prompt"
+	second, err := evidenceReceiptID(req)
+	s.Require().NoError(err)
+	s.Equal(first, second)
+	req.Authorizations[0].UserID = "another-user"
+	other, err := evidenceReceiptID(req)
+	s.Require().NoError(err)
+	s.NotEqual(first, other)
+	req.ValidityTime = time.Now().Unix()
+	_, err = evidenceReceiptID(req)
+	s.Error(err)
 }

@@ -44,6 +44,8 @@ type ConsentProperties struct {
 	// OneTime is set when the user chose not to remember the decision. The consent is kept for audit and
 	// expires at once.
 	OneTime bool `json:"oneTime,omitempty"`
+	// EvidenceOnly is a finite approval receipt, never a reusable login or OAuth consent.
+	EvidenceOnly bool `json:"evidenceOnly,omitempty"`
 }
 
 // ConsentStatus defines the possible statuses for a consent record.
@@ -170,6 +172,8 @@ type ConsentFilter struct {
 	ConsentStatus ConsentStatus
 	GroupID       string // e.g. app id
 	UserID        string
+	// IncludeEvidenceOnly is reserved for native approval readback and withdrawal.
+	IncludeEvidenceOnly bool
 }
 
 // ConsentRequest represents the payload for creating a new consent record.

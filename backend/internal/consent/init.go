@@ -46,12 +46,18 @@ func RegisterAuthorizationConsentRead(mux *http.ServeMux, service ConsentService
 	getUser func(context.Context, string, bool) (*providers.User, *tidcommon.ServiceError)) {
 	handler := &authorizationConsentHandler{service: service, getUser: getUser}
 	opts := middleware.CORSOptions{
-		AllowedMethods:   []string{"GET"},
+		AllowedMethods:   []string{"GET", "DELETE"},
 		AllowedHeaders:   middleware.DefaultAllowedHeaders,
 		AllowCredentials: true,
 		MaxAge:           600,
 	}
 	mux.HandleFunc(middleware.WithCORS("GET /users/me/authorization-consents/{groupId}", handler.get, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /users/me/authorization-consents/{groupId}/{consentId}",
+		handler.revoke, opts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/authorization-consents/{groupId}/{consentId}",
+		func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}, opts))
 	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/authorization-consents/{groupId}",
 		func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)

@@ -264,8 +264,13 @@ func (s *consentEnforcerService) RecordConsent(ctx context.Context, ouID, appID,
 	// Convert the user's consent decisions into the format needed for creating a consent record
 	newPurposeItems := buildConsentElementApprovals(sessionData, decisions)
 
-	// A prompt that presented only authorization details, none of which is kept, has nothing to record.
+	// Evidence-only approvals never enter the reusable login consent.
 	if len(newPurposeItems) == 0 && len(detailElements) == 0 {
+		if decisions.Approved && !hasEssentialDenial {
+			if svcErr = s.recordQualificationEvidence(ctx, appID, userID, grantedDetails); svcErr != nil {
+				return nil, svcErr
+			}
+		}
 		result := &providers.Consent{}
 		if len(existingConsents) > 0 {
 			result = convertToProvidersConsent(existingConsents[0])
@@ -300,6 +305,12 @@ func (s *consentEnforcerService) RecordConsent(ctx context.Context, ouID, appID,
 	if hasEssentialDenial {
 		logger.Debug(ctx, "User denied essential attribute(s)", log.String("consentID", consentRecord.ID))
 		return nil, &providers.ErrorEssentialConsentDenied
+	}
+
+	if decisions.Approved {
+		if svcErr = s.recordQualificationEvidence(ctx, appID, userID, grantedDetails); svcErr != nil {
+			return nil, svcErr
+		}
 	}
 
 	result := convertToProvidersConsent(consentRecord)
@@ -1212,6 +1223,10 @@ func (s *consentEnforcerService) decideAuthorizationDetails(ctx context.Context,
 					return nil, nil, svcErr
 				}
 				detail.Value = value
+			}
+			// The exact evidence-only type must never be accepted as reusable.
+			if detail.TypeID == qualificationTypeID && t.Reuse {
+				return nil, nil, &ErrorConsentSessionInvalid
 			}
 			granted = append(granted, detail)
 			if !t.Reuse {
