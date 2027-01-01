@@ -140,7 +140,7 @@ spec:
               mountPath: /opt/thunderid-quickstart/dp/config/secrets
             - name: deployment-config
               mountPath: /opt/thunderid-quickstart/dp/deployment.yaml
-              subPath: dp-deployment.yaml
+              subPath: {{ if (default dict (default dict .Values.configuration.authnProvider).rest).enabled }}dp-setup-deployment.yaml{{ else }}dp-deployment.yaml{{ end }}
               readOnly: true
             - name: deployment-config
               mountPath: /opt/thunderid-quickstart/cp/deployment.yaml

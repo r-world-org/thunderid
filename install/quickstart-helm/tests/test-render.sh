@@ -226,4 +226,72 @@ if CP_CONSOLE_URL=https://admin.example.test/console sh "$render" "$TMP/changed.
   exit 1
 fi
 
+
+# PLN-69: enable the native provider on DP only, using the existing secret env
+# mechanism. Bootstrap must not load the REST provider or require its API key.
+cat > "$TMP/rest-provider.yaml" <<'YAML'
+configuration:
+  authnProvider:
+    rest:
+      enabled: true
+      baseUrl: https://provider.dev.example
+      credentialTypes: [federated]
+extraEnv:
+  - name: THUNDERID_WECHAT_PROVIDER_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: fixture-wechat-provider
+        key: api-key
+YAML
+helm template thunder "$ROOT" --namespace thunder -f "$TMP/values.yaml" -f "$TMP/rest-provider.yaml" > "$TMP/rest-provider-rendered.yaml"
+helm template thunder "$ROOT" --namespace thunder --is-upgrade -f "$TMP/values.yaml" -f "$TMP/rest-provider.yaml" > "$TMP/rest-provider-upgrade.yaml"
+ruby -ryaml -e '
+  docs = ->(path) { YAML.load_stream(File.read(path)).compact }
+  data = ->(ds) { ds.find { |x| x["kind"] == "ConfigMap" }.fetch("data") }
+  mount = ->(pod) { pod["volumeMounts"].find { |m| m["mountPath"] == "/opt/thunderid-quickstart/dp/deployment.yaml" } }
+  base = data.call(docs.call(ARGV[0]))
+  baseline_dp = YAML.safe_load(base.fetch("dp-deployment.yaml"))
+  abort "default provider must be absent" if baseline_dp.key?("authn_provider") || base.key?("dp-setup-deployment.yaml")
+  ARGV[1..].each do |path|
+    ds = docs.call(path)
+    rendered = data.call(ds)
+    dp = YAML.safe_load(rendered.fetch("dp-deployment.yaml"))
+    expected = {"rest"=>{"enabled"=>true, "credential_types"=>["federated"],
+      "base_url"=>"https://provider.dev.example", "timeout"=>10, "correlation_id_header"=>"X-Correlation-ID",
+      "security"=>{"api_key"=>"{{.THUNDERID_WECHAT_PROVIDER_API_KEY}}"}}}
+    abort "incorrect DP REST provider" unless dp.delete("authn_provider") == expected
+    abort "unrelated DP config changed" unless dp == baseline_dp
+    abort "bootstrap DP config changed" unless YAML.safe_load(rendered.fetch("dp-setup-deployment.yaml")) == baseline_dp
+    abort "CP or other existing config changed" unless rendered.reject { |k,_| %w[dp-deployment.yaml dp-setup-deployment.yaml].include?(k) } == base.reject { |k,_| k == "dp-deployment.yaml" }
+    app = ds.find { |x| x["kind"] == "Deployment" }.dig("spec","template","spec","containers").first
+    setup = ds.find { |x| x["kind"] == "Job" }.dig("spec","template","spec","containers").first
+    key = "THUNDERID_WECHAT_PROVIDER_API_KEY"
+    abort "DP key must be exact Secret ref" unless app.fetch("env").select { |e| e["name"] == key } == [{"name"=>key, "valueFrom"=>{"secretKeyRef"=>{"name"=>"fixture-wechat-provider", "key"=>"api-key"}}}]
+    abort "setup must not receive API key" if setup.fetch("env").any? { |e| e["name"] == key }
+    abort "incorrect DP config mounts" unless mount.call(app)["subPath"] == "dp-deployment.yaml" && mount.call(setup)["subPath"] == "dp-setup-deployment.yaml"
+  end
+' "$TMP/rendered.yaml" "$TMP/rest-provider-rendered.yaml" "$TMP/rest-provider-upgrade.yaml"
+for bad in missing inline optional duplicate no-base-url no-types no-secret-name no-secret-key; do
+  ruby -ryaml -e '
+    v = YAML.safe_load(File.read(ARGV[0]))
+    e = v.fetch("extraEnv")
+    case ARGV[1]
+    when "missing"; e.clear
+    when "inline"; e[0]["value"] = "fixture-plaintext"
+    when "optional"; e[0]["valueFrom"]["secretKeyRef"]["optional"] = true
+    when "duplicate"; e << e[0].dup
+    when "no-base-url"; v["configuration"]["authnProvider"]["rest"]["baseUrl"] = ""
+    when "no-types"; v["configuration"]["authnProvider"]["rest"]["credentialTypes"] = []
+    when "no-secret-name"; e[0]["valueFrom"]["secretKeyRef"].delete("name")
+    when "no-secret-key"; e[0]["valueFrom"]["secretKeyRef"].delete("key")
+    end
+    puts YAML.dump(v)
+  ' "$TMP/rest-provider.yaml" "$bad" > "$TMP/rest-bad.yaml"
+  if helm template thunder "$ROOT" -f "$TMP/values.yaml" -f "$TMP/rest-bad.yaml" > /dev/null 2>"$TMP/rest-bad.err"; then
+    echo "invalid REST provider key configuration accepted: $bad" >&2
+    exit 1
+  fi
+  grep -q 'REST authn provider' "$TMP/rest-bad.err"
+done
+
 echo "Quickstart Helm render assertions passed."

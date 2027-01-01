@@ -72,3 +72,18 @@ oauth:
 passkey:
   allowed_origins:
     - "{{ .Values.planes.dp.publicUrl }}"
+{{- $rest := (default dict (default dict .Values.configuration.authnProvider).rest) }}
+{{- if and $rest.enabled (not .RestAuthnSetup) }}
+authn_provider:
+  rest:
+    enabled: true
+    credential_types:
+{{- range $rest.credentialTypes }}
+      - {{ . | quote }}
+{{- end }}
+    base_url: {{ $rest.baseUrl | quote }}
+    timeout: {{ $rest.timeout | int }}
+    correlation_id_header: {{ $rest.correlationIdHeader | quote }}
+    security:
+      api_key: {{ "{{.THUNDERID_WECHAT_PROVIDER_API_KEY}}" | quote }}
+{{- end }}
