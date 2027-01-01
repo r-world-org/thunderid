@@ -133,6 +133,15 @@ httproute:
 
 # ThunderID specific configurations
 configuration:
+  # REST authentication provider. The API key is never stored in Helm values;
+  # it is read from the existing Kubernetes Secret via deployment.secretEnv.
+  authnProvider:
+    rest:
+      enabled: false
+      credentialTypes: []
+      baseUrl: ""
+      timeout: 10
+      correlationIdHeader: "X-Correlation-ID"
   # Server configuration
   server:
     port: 8090
