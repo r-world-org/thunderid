@@ -170,6 +170,8 @@ for (const key of ['trusted_issuer', 'gate_client']) {
   assert.equal(config[key].hostname, expected.hostname);
   assert.equal(config[key].port, Number(expected.port || 443));
 }
+assert.equal(config.runtime_gateway_alias.gateway_url, 'https://localhost:8090');
+assert.equal(config.runtime_gateway_alias.browser_url, expected.origin);
 assert.equal(config.client.base, '/console');
 assert.equal(config.trusted_issuer.client_id, 'CP_CONSOLE');
 const baseline = ['openid', 'profile', 'email', 'ou', 'system', 'org'];
@@ -194,6 +196,13 @@ awk '/^    client_id: "CP_CONSOLE",$/ { print "    scopes: []," } { print }' \
   "$TMP/packaged-config.js" > "$cp_dir/apps/console/config.js"
 if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
   echo "unexpected trusted issuer scopes accepted" >&2
+  exit 1
+fi
+# A preexisting alias must be rejected, rather than silently overridden.
+awk '/^  trusted_issuer: \\{$/ { print "  runtime_gateway_alias: {}," } { print }' \
+  "$TMP/packaged-config.js" > "$cp_dir/apps/console/config.js"
+if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
+  echo "unexpected runtime alias accepted" >&2
   exit 1
 fi
 # A different packaged asset layout must not silently ship a broken issuer.

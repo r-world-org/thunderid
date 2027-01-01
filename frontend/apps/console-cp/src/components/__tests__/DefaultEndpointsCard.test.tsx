@@ -33,6 +33,39 @@ describe('DefaultEndpointsCard', () => {
     expect(screen.queryByText(/8096/)).not.toBeInTheDocument();
   });
 
+  it('does not advertise private MCP and health paths for a browser alias', async () => {
+    const previous = window.__THUNDERID_RUNTIME_CONFIG__;
+    window.__THUNDERID_RUNTIME_CONFIG__ = {
+      brand: {
+        product_name: 'ThunderID',
+        favicon: {light: 'assets/images/favicon.ico', dark: 'assets/images/favicon-inverted.ico'},
+      },
+      client: {base: '/console', client_id: 'CP_CONSOLE'},
+      trusted_issuer: {
+        public_url: 'https://auth.example.test',
+        hostname: 'auth.example.test',
+        port: 443,
+        http_only: false,
+      },
+      runtime_gateway_alias: {gateway_url: 'https://localhost:8090', browser_url: 'https://auth.example.test'},
+    };
+    try {
+      render(<DefaultEndpointsCard />);
+
+      expect(screen.getByTestId('organization-endpoint-api')).toHaveTextContent('https://auth.example.test');
+      expect(screen.getByTestId('organization-endpoint-token')).toHaveTextContent(
+        'https://auth.example.test/oauth2/token',
+      );
+      expect(screen.queryByTestId('organization-endpoint-mcp')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('organization-endpoint-health')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Copy JWKS'}));
+      expect(writeText).toHaveBeenCalledWith('https://auth.example.test/oauth2/jwks');
+      expect(mockRuntimes[1].baseUrl).toBe('https://localhost:8090/');
+    } finally {
+      window.__THUNDERID_RUNTIME_CONFIG__ = previous;
+    }
+  });
+
   it('copies an endpoint, and opens it in a new tab', async () => {
     render(<DefaultEndpointsCard />);
 

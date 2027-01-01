@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {clientEndpointUrl, useRuntimeManagement, type Gateway} from '@thunderid/configure-gateways';
+import {resolveBrowserRuntimeUrl, useConfig} from '@thunderid/contexts';
 import {useCopyToClipboard} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Card, Chip, IconButton, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
@@ -91,9 +92,13 @@ function EndpointGroup({title, endpoints}: {title: string; endpoints: Endpoint[]
 export default function DefaultEndpointsCard(): JSX.Element | null {
   const {t} = useTranslation();
   const {runtimes} = useRuntimeManagement();
+  const {config} = useConfig();
   const runtime: Gateway | undefined = runtimes.find((candidate: Gateway) => candidate.isDefault);
   if (!runtime?.baseUrl) return null;
-  const base = runtime.baseUrl.replace(/\/+$/, '');
+  const registered = runtime.baseUrl.replace(/\/+$/, '');
+  const base = resolveBrowserRuntimeUrl(runtime.baseUrl, config) ?? registered;
+  // An edge alias does not prove that the private runtime's health and MCP paths are exposed.
+  const aliased = base !== registered;
   const at = (path: string): string => `${base}${path}`;
 
   const platform: Endpoint[] = [
@@ -101,7 +106,7 @@ export default function DefaultEndpointsCard(): JSX.Element | null {
     {id: 'mcp', label: t('home:organization.endpointMcp', 'MCP server'), url: at('/mcp')},
     {id: 'signin', label: t('home:organization.endpointSignIn', 'Sign-in page'), url: at('/gate')},
     {id: 'health', label: t('home:organization.endpointHealth', 'Health check'), url: at('/health/liveness')},
-  ];
+  ].filter((endpoint) => !aliased || (endpoint.id !== 'mcp' && endpoint.id !== 'health'));
   const oauth: Endpoint[] = [
     {
       id: 'oidc',

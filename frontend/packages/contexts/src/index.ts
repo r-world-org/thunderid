@@ -52,6 +52,7 @@ export {
 export {default as RuntimeContext} from './Runtime/RuntimeContext';
 export {default as RuntimeProvider, type RuntimeProviderProps} from './Runtime/RuntimeProvider';
 export {default as useRuntimeUrl} from './Runtime/useRuntimeUrl';
+export {default as resolveBrowserRuntimeUrl} from './Runtime/resolveBrowserRuntimeUrl';
 export {default as useGateCallbackUrl} from './Runtime/useGateCallbackUrl';
 export {default as RuntimeEnvironmentsContext} from './Runtime/RuntimeEnvironmentsContext';
 export {default as useRuntimeEnvironments} from './Runtime/useRuntimeEnvironments';

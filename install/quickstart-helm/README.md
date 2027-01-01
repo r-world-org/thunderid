@@ -18,6 +18,8 @@ The chart exposes separate Services for DP (8090) and CP (8095). Native DP HTTPS
 
 ## Browser sign-in
 
+The init container renders a browser-only `runtime_gateway_alias` from the exact Quickstart `https://localhost:8090` gateway to `planes.dp.publicUrl`. The browser resolver only accepts this alias when its HTTPS public origin matches the configured ThunderID trusted issuer. It never changes the persisted gateway registration, management key, certificate or same-Pod transport. An aliased runtime does not advertise an unqualified MCP or health endpoint; the existing deployment may expose those separately. The alias does not create routes or grant access to data-plane APIs: validate authenticated browser requests and the existing edge path policy independently before adoption.
+
 The init container renders the packaged CP console issuer, Gate URL and CSP
 `connect-src` from `planes.dp.publicUrl` at each Pod start. Only those two
 browser files are mounted read-only from a Pod-local volume. The server's
