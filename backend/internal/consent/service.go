@@ -5,9 +5,12 @@ package consent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/google/uuid"
 
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
@@ -316,7 +319,13 @@ func (c *consentService) createConsent(
 		return nil, svcErr
 	}
 
-	id, err := utils.GenerateUUIDv7()
+	var id string
+	var err error
+	if consent.Properties.EvidenceOnly {
+		id, err = evidenceReceiptID(consent)
+	} else {
+		id, err = utils.GenerateUUIDv7()
+	}
 	if err != nil {
 		c.logger.Error(ctx, "Failed to generate consent ID", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -348,6 +357,36 @@ func (c *consentService) createConsent(
 
 	c.logger.Debug(ctx, "Successfully created consent", log.String("id", id))
 	return newConsent, nil
+}
+
+// evidenceReceiptID gives one explicit request, subject, group and type version a stable
+// primary key. Concurrent inserts using the same key cannot both succeed, including across replicas.
+func evidenceReceiptID(req *ConsentRequest) (string, error) {
+	if req.Properties.OneTime || req.ValidityTime <= time.Now().Unix() ||
+		len(req.Authorizations) != 1 || len(req.Purposes) != 1 || len(req.Purposes[0].Elements) != 1 {
+		return "", errors.New("invalid evidence receipt")
+	}
+	auth := req.Authorizations[0]
+	detail := req.Purposes[0].Elements[0]
+	if auth.Status != AuthorizationStatusApproved || auth.UserID == "" ||
+		req.Purposes[0].Name != AuthorizationDetailPurposeName(req.GroupID) ||
+		detail.Namespace != NamespaceAuthorizationDetail || !detail.IsUserApproved ||
+		detail.TypeID == "" || detail.TypeVersion <= 0 {
+		return "", errors.New("invalid evidence receipt binding")
+	}
+	var grant struct {
+		Request string `json:"request"`
+	}
+	if json.Unmarshal(detail.Granted, &grant) != nil || grant.Request == "" {
+		return "", errors.New("missing evidence request")
+	}
+	key, err := json.Marshal([]any{
+		"thunderid-evidence-receipt-v1", req.GroupID, auth.UserID, detail.TypeID, detail.TypeVersion, grant.Request,
+	})
+	if err != nil {
+		return "", err
+	}
+	return uuid.NewSHA1(uuid.NameSpaceOID, key).String(), nil
 }
 
 // updateConsent updates a consent record without publishing its audit event.
