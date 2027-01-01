@@ -54,8 +54,24 @@ spec:
               cd /opt/thunderid-quickstart/cp
               awk -v origin="$DP_ORIGIN" '
                 BEGIN { split(substr(origin, 9), addr, ":") }
+                /^  client: \{$/ { clientBlock = 1 }
+                clientBlock && /^    scopes: \[[^]]+\],$/ {
+                  scopeLine = $0
+                  if (scopeLine ~ /system:(project|gateway|serverconfig|configversion):view/) exit 1
+                  sub(/\],$/, ", \"system:project:view\", \"system:gateway:view\", \"system:serverconfig:view\", \"system:configversion:view\"],", scopeLine)
+                  baseline++
+                }
+                clientBlock && /^  },$/ { clientBlock = 0 }
                 /^  trusted_issuer: \{$/ { issuer++; block = 1 }
-                /^  gate_client: \{$/ { gate++; block = 1 }
+                /^  gate_client: \{$/ { gate++; block = 2 }
+                block == 1 && /^    scopes:/ { exit 1 }
+                block == 1 && /^    client_id: "CP_CONSOLE",$/ {
+                  if (baseline != 1) exit 1
+                  print
+                  print scopeLine
+                  consoleScopes++
+                  next
+                }
                 block && /^    hostname: "localhost",$/ {
                   print "    public_url: \"" origin "\","
                   print "    hostname: \"" addr[1] "\","
@@ -70,7 +86,7 @@ spec:
                 block && /^    public_url:/ { exit 1 }
                 block && /^  },$/ { block = 0 }
                 { print }
-                END { if (issuer != 1 || gate != 1 || hosts != 2 || ports != 2 || block) exit 1 }
+                END { if (issuer != 1 || gate != 1 || hosts != 2 || ports != 2 || baseline != 1 || consoleScopes != 1 || block || clientBlock) exit 1 }
               ' apps/console/config.js > /rendered/config.js
               grep -q 'client_id: "CP_CONSOLE"' /rendered/config.js
               awk -v origin="$DP_ORIGIN" '

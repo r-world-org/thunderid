@@ -172,12 +172,30 @@ for (const key of ['trusted_issuer', 'gate_client']) {
 }
 assert.equal(config.client.base, '/console');
 assert.equal(config.trusted_issuer.client_id, 'CP_CONSOLE');
+const baseline = ['openid', 'profile', 'email', 'ou', 'system', 'org'];
+const reads = ['system:project:view', 'system:gateway:view', 'system:serverconfig:view', 'system:configversion:view'];
+assert.deepEqual([...config.client.scopes], baseline);
+assert.deepEqual([...config.trusted_issuer.scopes], [...baseline, ...reads]);
+assert.equal(config.gate_client.scopes, undefined);
 JS
   grep -Fq "\"$origin\"" "$TMP/out/csp.yaml"
   if grep -Eq 'hostname: "localhost"|port: 8090' "$TMP/out/config.js" || grep -q localhost "$TMP/out/csp.yaml"; then
     exit 1
   fi
 done
+# Missing baseline scopes or an unexpected issuer override must fail closed.
+cp "$cp_dir/apps/console/config.js" "$TMP/packaged-config.js"
+sed '/^    scopes: \[/d' "$TMP/packaged-config.js" > "$cp_dir/apps/console/config.js"
+if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
+  echo "missing client baseline scopes accepted" >&2
+  exit 1
+fi
+awk '/^    client_id: "CP_CONSOLE",$/ { print "    scopes: []," } { print }' \
+  "$TMP/packaged-config.js" > "$cp_dir/apps/console/config.js"
+if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
+  echo "unexpected trusted issuer scopes accepted" >&2
+  exit 1
+fi
 # A different packaged asset layout must not silently ship a broken issuer.
 echo 'window.__THUNDERID_RUNTIME_CONFIG__ = {};' > "$cp_dir/apps/console/config.js"
 if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
