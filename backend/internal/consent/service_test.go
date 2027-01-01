@@ -592,3 +592,20 @@ func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_CommitError() {
 	s.ErrorIs(err, commitErr)
 	s.Zero(deleted)
 }
+
+func (s *ConsentServiceTestSuite) TestSearchConsents_EvidenceOnlyIsolated() {
+	stored := []*Consent{
+		{ID: "normal", Status: ConsentStatusActive},
+		{ID: "receipt", Status: ConsentStatusActive, Properties: ConsentProperties{EvidenceOnly: true}},
+	}
+	s.mockStore.On("SearchConsents", mock.Anything, mock.Anything).Return(stored, nil)
+	records, svcErr := s.service.SearchConsents(context.Background(), ConsentFilter{GroupID: "app"})
+	s.Nil(svcErr)
+	s.Require().Len(records, 1)
+	s.Equal("normal", records[0].ID)
+	records, svcErr = s.service.SearchConsents(context.Background(), ConsentFilter{
+		GroupID: "app", IncludeEvidenceOnly: true,
+	})
+	s.Nil(svcErr)
+	s.Len(records, 2)
+}
