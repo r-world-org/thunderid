@@ -628,6 +628,7 @@ func activatePermissions(p *SystemPermissions) {
 		{"PUT /users/me", ""},
 		// Approval readback is management-only, even for the current user.
 		{"GET /users/me/authorization-consents/*", p.UserView},
+		{"DELETE /users/me/authorization-consents/*/*", p.UserUpdate},
 		{"GET /users/me/**", ""},
 		{"PUT /users/me/**", ""},
 		{"DELETE /users/me/sessions", ""},
