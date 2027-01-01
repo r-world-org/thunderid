@@ -29,7 +29,7 @@ func TestQualificationEvidenceExpiry(t *testing.T) {
 		require.NoError(t, err)
 		return providers.AuthorizationDetail{
 			ID: "signed-detail", Type: qualificationType, TypeID: qualificationTypeID,
-			TypeVersion: 1, Value: raw,
+			TypeVersion: qualificationTypeVersion, Value: raw,
 		}
 	}
 	expiry, ok := qualificationEvidenceExpiry(qualificationAppID, detail(), now)
@@ -39,6 +39,9 @@ func TestQualificationEvidenceExpiry(t *testing.T) {
 	require.False(t, ok)
 	wrong := detail()
 	wrong.TypeVersion++
+	_, ok = qualificationEvidenceExpiry(qualificationAppID, wrong, now)
+	require.False(t, ok)
+	wrong.TypeVersion = 1 // Previous schema pins obsolete candidate / rollback revisions.
 	_, ok = qualificationEvidenceExpiry(qualificationAppID, wrong, now)
 	require.False(t, ok)
 	for _, tc := range []struct{ key, value string }{
@@ -70,7 +73,7 @@ func (s *ConsentEnforcerServiceTestSuite) TestRecordQualificationEvidenceNativeS
 	s.Require().NoError(err)
 	detail := providers.AuthorizationDetail{
 		ID: "signed-prompt", Type: qualificationType, TypeID: qualificationTypeID,
-		TypeVersion: 1, Value: value,
+		TypeVersion: qualificationTypeVersion, Value: value,
 	}
 	filter := consent.ConsentFilter{
 		GroupID: qualificationAppID, UserID: "owner", IncludeEvidenceOnly: true,
