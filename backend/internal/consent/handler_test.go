@@ -29,7 +29,8 @@ func (s *AuthorizationConsentHandlerTestSuite) TestManagementPermission() {
 			s.True(found)
 			s.NotEmpty(permission)
 			s.Equal(security.GetSystemPermissions().UserView, permission)
-			permission, found = security.ResolveAPIPermission("DELETE /users/me/authorization-consents/application/receipt")
+			permission, found = security.ResolveAPIPermission(
+				"DELETE /users/me/authorization-consents/application/receipt")
 			s.True(found)
 			s.Equal(security.GetSystemPermissions().UserUpdate, permission)
 		})
