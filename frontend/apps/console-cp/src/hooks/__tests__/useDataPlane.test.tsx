@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {act, renderHook} from '@testing-library/react';
+import type {resolveBrowserRuntimeUrl} from '@thunderid/contexts';
 import type {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -15,6 +16,12 @@ let mockGateways: {
   refetch?: () => void;
 };
 vi.mock('@thunderid/configure-gateways', () => ({useGetGateways: () => mockGateways}));
+
+let mockConfig: Parameters<typeof resolveBrowserRuntimeUrl>[1];
+vi.mock('@thunderid/contexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/contexts')>()),
+  useConfig: () => ({config: mockConfig}),
+}));
 
 const at = (path: string) =>
   function Wrapper({children}: {children: ReactNode}) {
@@ -61,6 +68,7 @@ describe('isDataPlanePath', () => {
 describe('useDataPlane', () => {
   beforeEach(() => {
     chooseDataPlane(undefined);
+    mockConfig = {};
     mockGateways = {
       data: [
         {id: 'gw-other', baseUrl: 'https://other.example.com'},
@@ -82,6 +90,33 @@ describe('useDataPlane', () => {
       serverUrl: 'https://dp.example.com',
       isDefault: true,
     });
+  });
+
+  it.each(['/home', '/settings'])('uses the trusted browser alias for requests from %s', (path) => {
+    const gateway = {id: 'gw-1', baseUrl: 'https://localhost:8090/', isDefault: true};
+    mockGateways.data = [gateway, {id: 'gw-other', baseUrl: 'https://other.example.com'}];
+    mockConfig = {
+      trusted_issuer: {
+        hostname: 'auth.example.test',
+        port: 443,
+        http_only: false,
+        public_url: 'https://auth.example.test',
+      },
+      runtime_gateway_alias: {gateway_url: 'https://localhost:8090', browser_url: 'https://auth.example.test'},
+    };
+    const {result} = renderHook(() => useDataPlane(), {wrapper: at(path)});
+
+    expect(result.current).toMatchObject({
+      active: path === '/settings',
+      gatewayId: 'gw-1',
+      serverUrl: 'https://auth.example.test',
+      isDefault: true,
+    });
+    expect(gateway.baseUrl).toBe('https://localhost:8090/');
+    act(() => chooseDataPlane('gw-other'));
+    expect(result.current).toMatchObject({gatewayId: 'gw-other', serverUrl: 'https://other.example.com'});
+    act(() => chooseDataPlane(undefined));
+    expect(result.current.serverUrl).toBe('https://auth.example.test');
   });
 
   it('resolves the runtime chosen, and follows a new choice', () => {
