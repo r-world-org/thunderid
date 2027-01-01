@@ -199,8 +199,9 @@ if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; t
   exit 1
 fi
 # A preexisting alias must be rejected, rather than silently overridden.
-awk '/^  trusted_issuer: \\{$/ { print "  runtime_gateway_alias: {}," } { print }' \
+awk '$0 == "  trusted_issuer: {" { print "  runtime_gateway_alias: {}," } { print }' \
   "$TMP/packaged-config.js" > "$cp_dir/apps/console/config.js"
+grep -Fxq '  runtime_gateway_alias: {},' "$cp_dir/apps/console/config.js"
 if DP_ORIGIN=https://issuer.example.test /bin/sh -ec "$(cat "$TMP/local.sh")"; then
   echo "unexpected runtime alias accepted" >&2
   exit 1
