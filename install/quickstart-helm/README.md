@@ -60,6 +60,17 @@ A retained setup marker **does not migrate** a stored resource. Before rollout:
    Do not replay setup, edit SQLite or widen the audience. Rolling the chart back
    removes the added CORS layer but does not undo an independently approved import.
 
+## Optional REST authentication provider (PLN-69)
+
+For a separately authorized DEV issuer, enable `configuration.authnProvider.rest`
+with its base URL and credential types. Supply exactly one
+`THUNDERID_WECHAT_PROVIDER_API_KEY` entry in the existing `extraEnv` list,
+using a non-optional `valueFrom.secretKeyRef`. Do not put plaintext keys in
+values or ConfigMaps. The provider is off by default, applies to the DP
+runtime only, and the setup Job uses a separate DP config without the provider
+or its API key. Existing CP configuration, delegated OAuth and migration
+behavior are unchanged. This does not authorize rollout or identity registration.
+
 ## Migration boundary
 
 Use the conversion candidate in [PR #29](https://github.com/r-world-org/thunderid/pull/29) to create:

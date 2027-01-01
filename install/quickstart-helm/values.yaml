@@ -19,6 +19,15 @@ persistence:
 
 # Reuse the existing issuer-owned Helm value path; empty keeps default OAuth unchanged.
 configuration:
+  # Optional DP-only native REST authentication provider (PLN-69).
+  # Supply its key using the existing extraEnv Secret reference, never a value.
+  authnProvider:
+    rest:
+      enabled: false
+      credentialTypes: []
+      baseUrl: ""
+      timeout: 10
+      correlationIdHeader: X-Correlation-ID
   oauth:
     # Entries use the server's snake_case policy fields; do not store credentials here.
     delegatedApplications: []

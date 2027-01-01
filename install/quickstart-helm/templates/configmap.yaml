@@ -9,6 +9,26 @@
 {{- if or (not .Values.gatewayKey.secretName) (not .Values.gatewayKey.secretKey) -}}
 {{- fail "gatewayKey.secretName and gatewayKey.secretKey are required" -}}
 {{- end -}}
+{{- $rest := (default dict (default dict .Values.configuration.authnProvider).rest) -}}
+{{- if $rest.enabled -}}
+{{- if or (not $rest.baseUrl) (not $rest.credentialTypes) -}}
+{{- fail "enabled REST authn provider requires baseUrl and credentialTypes" -}}
+{{- end -}}
+{{- $keyCount := 0 -}}
+{{- range .Values.extraEnv -}}
+{{- if eq .name "THUNDERID_WECHAT_PROVIDER_API_KEY" -}}
+{{- $keyCount = add1 $keyCount -}}
+{{- $from := default dict .valueFrom -}}
+{{- $ref := default dict $from.secretKeyRef -}}
+{{- if or (hasKey . "value") (ne (len $from) 1) (not $ref.name) (not $ref.key) $ref.optional -}}
+{{- fail "REST authn provider API key must use a non-optional extraEnv secretKeyRef" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (int $keyCount) 1 -}}
+{{- fail "enabled REST authn provider requires exactly one THUNDERID_WECHAT_PROVIDER_API_KEY extraEnv entry" -}}
+{{- end -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -23,6 +43,11 @@ metadata:
 data:
   dp-deployment.yaml: |-
     {{- tpl (.Files.Get "files/dp-deployment.yaml") . | nindent 4 }}
+  {{- if $rest.enabled }}
+  # Bootstrap loads DP config before running resource setup; it needs no external authn key.
+  dp-setup-deployment.yaml: |-
+    {{- tpl (.Files.Get "files/dp-deployment.yaml") (merge (dict "RestAuthnSetup" true) .) | nindent 4 }}
+  {{- end }}
   cp-deployment.yaml: |-
     {{- tpl (.Files.Get "files/cp-deployment.yaml") . | nindent 4 }}
   # The DP combines this read-only policy with its retained writable layer.
