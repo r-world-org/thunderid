@@ -262,6 +262,9 @@ func (c *consentService) SearchConsents(
 	now := time.Now().Unix()
 	filtered := make([]*Consent, 0, len(consents))
 	for _, consent := range consents {
+		if consent.Properties.EvidenceOnly && !filters.IncludeEvidenceOnly {
+			continue
+		}
 		consent.Status = effectiveStatus(consent.Status, consent.ValidityTime, now)
 		if filters.ConsentStatus != "" && consent.Status != filters.ConsentStatus {
 			continue
