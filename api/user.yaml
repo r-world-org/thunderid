@@ -2052,6 +2052,42 @@ paths:
         "500":
           description: Native consent read failed
 
+  /users/me/authorization-consents/{groupId}/{consentId}:
+    delete:
+      tags:
+        - Self
+      summary: Withdraw an exact evidence-only approval receipt
+      description: |
+        Data-plane only. Requires a directly authenticated user with a locally issued access token
+        and the system user-update permission. Withdraws only the caller's evidence-only record in
+        the specified application group. Does not modify reusable login consent.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: consentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Approval withdrawn or already expired
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "403":
+          description: Current identity or permission is insufficient
+        "404":
+          description: No matching owned evidence-only record
+        "500":
+          description: Native consent withdrawal failed
+
   /users/me/meta:
     get:
       tags:
