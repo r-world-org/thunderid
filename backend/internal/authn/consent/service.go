@@ -1224,6 +1224,10 @@ func (s *consentEnforcerService) decideAuthorizationDetails(ctx context.Context,
 				}
 				detail.Value = value
 			}
+			// The exact evidence-only type must never be accepted as reusable.
+			if detail.TypeID == qualificationTypeID && t.Reuse {
+				return nil, nil, &ErrorConsentSessionInvalid
+			}
 			granted = append(granted, detail)
 			if !t.Reuse {
 				continue
