@@ -62,7 +62,15 @@ spec:
                   baseline++
                 }
                 clientBlock && /^  },$/ { clientBlock = 0 }
-                /^  trusted_issuer: \{$/ { issuer++; block = 1 }
+                /^  runtime_gateway_alias:/ { exit 1 }
+                /^  trusted_issuer: \{$/ {
+                  print "  runtime_gateway_alias: {"
+                  print "    gateway_url: \"https://localhost:8090\","
+                  print "    browser_url: \"" origin "\","
+                  print "  },"
+                  issuer++
+                  block = 1
+                }
                 /^  gate_client: \{$/ { gate++; block = 2 }
                 block == 1 && /^    scopes:/ { exit 1 }
                 block == 1 && /^    client_id: "CP_CONSOLE",$/ {

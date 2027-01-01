@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+  resolveBrowserRuntimeUrl,
   RuntimeEnvironmentsContext,
   type EnvironmentValue,
   type EnvironmentValueField,
   type RuntimeEnvironment,
   type RuntimeEnvironmentsContextType,
+  useConfig,
   useToast,
 } from '@thunderid/contexts';
 import {useEffect, useMemo, type JSX, type ReactNode} from 'react';
@@ -29,6 +31,7 @@ import type {PipelineStage} from '../models/pipeline';
  */
 export default function RuntimeEnvironmentsProvider({children}: {children: ReactNode}): JSX.Element {
   const source = useDeploySource();
+  const {config} = useConfig();
   const {t} = useTranslation();
   const {showToast} = useToast();
   const {data: pipeline, isError} = usePipeline();
@@ -51,7 +54,7 @@ export default function RuntimeEnvironmentsProvider({children}: {children: React
       deployPath,
       // Each keeps the color of its place in the pipeline, as the rest of the console marks it.
       environments: (pipeline?.stages ?? []).flatMap((stage: PipelineStage, index: number): RuntimeEnvironment[] => {
-        const runtimeUrl = stage.gateway.baseUrl.replace(/\/+$/, '');
+        const runtimeUrl = resolveBrowserRuntimeUrl(stage.gateway.baseUrl, config);
         return runtimeUrl ? [{id: stage.gateway.id, name: stage.name, runtimeUrl, color: gatewayColor(index)}] : [];
       }),
       // A field's value is held under the name the running version refers to it by. An environment whose
@@ -71,7 +74,7 @@ export default function RuntimeEnvironmentsProvider({children}: {children: React
         return stored ? {status: 'set', value: stored} : {status: 'unset'};
       },
     }),
-    [pipeline, source, deployPath],
+    [pipeline, source, deployPath, config],
   );
 
   return <RuntimeEnvironmentsContext.Provider value={value}>{children}</RuntimeEnvironmentsContext.Provider>;

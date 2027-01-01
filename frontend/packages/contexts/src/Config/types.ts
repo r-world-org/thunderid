@@ -397,6 +397,12 @@ export interface ProductConfig {
   gate_client?: GateClientConfig;
 
   /**
+   * Optional browser-only alias for a registered runtime reachable under a different origin.
+   * Does not change the stored gateway, its key, or the control plane's transport.
+   */
+  runtime_gateway_alias?: {gateway_url: string; browser_url: string};
+
+  /**
    * Optional Direct API configuration. When `enabled` is false, the Direct API endpoints are
    * hidden in the UI.
    */

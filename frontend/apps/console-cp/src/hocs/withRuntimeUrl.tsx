@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {RuntimeProvider, useConfig} from '@thunderid/contexts';
+import {resolveBrowserRuntimeUrl, RuntimeProvider, useConfig} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import {useEffect} from 'react';
 import type {JSX, ComponentType} from 'react';
@@ -27,8 +27,8 @@ interface RegisteredGateway {
  * that will answer them. The gateways registered against this deployment are the record of
  * where that is, so this asks for them rather than taking the answer from configuration.
  *
- * The URL shown is the default gateway's, marked `isDefault`. Other registered gateways only
- * receive configuration when it is applied to them, so they are not where a developer's
+ * The URL shown is the default gateway's, marked `isDefault`, with an explicitly configured
+ * browser-only alias if applicable. Other registered gateways only receive configuration when it is applied to them, so they are not where a developer's
  * application is expected to point.
  *
  * No default gateway, no permission to list them, or a deployment with no gateway API at all
@@ -40,7 +40,7 @@ interface RegisteredGateway {
 export default function withRuntimeUrl<P extends object>(WrappedComponent: ComponentType<P>) {
   return function WithRuntimeUrl(props: P): JSX.Element {
     const {http, isSignedIn} = useThunderID();
-    const {getServerUrl} = useConfig();
+    const {config, getServerUrl} = useConfig();
     const queryClient = useQueryClient();
 
     // The query client outlives a session, so a sign-out has to drop the previous session's
@@ -69,7 +69,10 @@ export default function withRuntimeUrl<P extends object>(WrappedComponent: Compo
     });
 
     const runtimeUrl: string | undefined = isSignedIn
-      ? gateways?.find((gateway) => gateway.isDefault && Boolean(gateway.baseUrl))?.baseUrl
+      ? resolveBrowserRuntimeUrl(
+          gateways?.find((gateway) => gateway.isDefault && Boolean(gateway.baseUrl))?.baseUrl,
+          config,
+        )
       : undefined;
 
     return (
