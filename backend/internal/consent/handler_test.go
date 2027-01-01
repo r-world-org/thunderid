@@ -29,6 +29,9 @@ func (s *AuthorizationConsentHandlerTestSuite) TestManagementPermission() {
 			s.True(found)
 			s.NotEmpty(permission)
 			s.Equal(security.GetSystemPermissions().UserView, permission)
+			permission, found = security.ResolveAPIPermission("DELETE /users/me/authorization-consents/application/receipt")
+			s.True(found)
+			s.Equal(security.GetSystemPermissions().UserUpdate, permission)
 		})
 	})
 }
@@ -103,4 +106,29 @@ func (s *AuthorizationConsentHandlerTestSuite) TestOnlyCurrentApprovedDetails() 
 			s.Empty(authorizationConsentRecords([]*Consent{record}, "owner", "app", now))
 		})
 	}
+}
+
+func (s *AuthorizationConsentHandlerTestSuite) TestFindOwnedEvidence() {
+	record := &Consent{
+		ID: "receipt", GroupID: "app", Properties: ConsentProperties{EvidenceOnly: true},
+		Authorizations: []ConsentAuthorization{{UserID: "owner"}},
+	}
+	s.Equal(record, findOwnedEvidence([]*Consent{record}, "owner", "app", "receipt"))
+	s.Nil(findOwnedEvidence([]*Consent{record}, "other", "app", "receipt"))
+	s.Nil(findOwnedEvidence([]*Consent{record}, "owner", "other", "receipt"))
+	s.Nil(findOwnedEvidence([]*Consent{record}, "owner", "app", "other"))
+	s.Nil(findOwnedEvidence([]*Consent{record, record}, "owner", "app", "receipt"))
+	record.Properties.EvidenceOnly = false
+	s.Nil(findOwnedEvidence([]*Consent{record}, "owner", "app", "receipt"))
+}
+
+func (s *AuthorizationConsentHandlerTestSuite) TestRevokeUnauthenticatedDenied() {
+	handler := &authorizationConsentHandler{}
+	request := httptest.NewRequest(http.MethodDelete, "/users/me/authorization-consents/app/receipt", nil)
+	request.SetPathValue("groupId", "app")
+	request.SetPathValue("consentId", "receipt")
+	recorder := httptest.NewRecorder()
+	handler.revoke(recorder, request)
+	s.Equal(http.StatusForbidden, recorder.Code)
+	s.Equal("no-store", recorder.Header().Get("Cache-Control"))
 }
