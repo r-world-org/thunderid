@@ -14,19 +14,22 @@ import (
 )
 
 // Qualification evidence is initially enabled only for the explicitly registered non-production
-// type/version, application and original request. No other type's reuse policy is changed.
+// type/version, application and original request. Version 1 pins the retired
+// revisions; a new approval must use version 2. Existing evidence read and
+// withdrawal are unaffected. No other type's reuse policy is changed.
 const (
-	qualificationTypeID    = "01a2cf04-394c-78f8-8168-ad5c0d3d7f23"
-	qualificationType      = "argocd-pln93-qualification-sync"
-	qualificationAppID     = "01a2c53c-8ecb-79b3-bb9b-44f646a2621e"
-	qualificationRequestID = "97191b0d-e818-4815-aaaf-836d4a9aeff7"
+	qualificationTypeID      = "01a2cf04-394c-78f8-8168-ad5c0d3d7f23"
+	qualificationTypeVersion = 2
+	qualificationType        = "argocd-pln93-qualification-sync"
+	qualificationAppID       = "01a2c53c-8ecb-79b3-bb9b-44f646a2621e"
+	qualificationRequestID   = "97191b0d-e818-4815-aaaf-836d4a9aeff7"
 )
 
 // qualificationEvidenceExpiry checks the exact registered type and its bounded approval window.
 // The signed, native schema-validated granted detail is the only source of these fields.
 func qualificationEvidenceExpiry(appID string, detail providers.AuthorizationDetail, now time.Time) (int64, bool) {
 	if appID != qualificationAppID || detail.TypeID != qualificationTypeID ||
-		detail.TypeVersion != 1 || detail.Type != qualificationType || detail.ID == "" {
+		detail.TypeVersion != qualificationTypeVersion || detail.Type != qualificationType || detail.ID == "" {
 		return 0, false
 	}
 	var value struct {
