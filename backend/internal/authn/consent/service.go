@@ -267,7 +267,7 @@ func (s *consentEnforcerService) RecordConsent(ctx context.Context, ouID, appID,
 	// Evidence-only approvals never enter the reusable login consent.
 	if len(newPurposeItems) == 0 && len(detailElements) == 0 {
 		if decisions.Approved && !hasEssentialDenial {
-			if svcErr = s.recordQualificationEvidence(ctx, appID, userID, grantedDetails); svcErr != nil {
+			if svcErr := s.recordQualificationEvidence(ctx, appID, userID, grantedDetails); svcErr != nil {
 				return nil, svcErr
 			}
 		}
@@ -308,7 +308,7 @@ func (s *consentEnforcerService) RecordConsent(ctx context.Context, ouID, appID,
 	}
 
 	if decisions.Approved {
-		if svcErr = s.recordQualificationEvidence(ctx, appID, userID, grantedDetails); svcErr != nil {
+		if svcErr := s.recordQualificationEvidence(ctx, appID, userID, grantedDetails); svcErr != nil {
 			return nil, svcErr
 		}
 	}
