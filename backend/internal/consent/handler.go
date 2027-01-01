@@ -52,7 +52,7 @@ func (h *authorizationConsentHandler) get(w http.ResponseWriter, r *http.Request
 		return
 	}
 	records, svcErr := h.service.SearchConsents(ctx, ConsentFilter{
-		GroupID: group, UserID: subject, ConsentStatus: ConsentStatusActive,
+		GroupID: group, UserID: subject, ConsentStatus: ConsentStatusActive, IncludeEvidenceOnly: true,
 	})
 	if svcErr != nil {
 		writeApprovalError(w, r, http.StatusInternalServerError, &tidcommon.InternalServerError)
@@ -60,6 +60,79 @@ func (h *authorizationConsentHandler) get(w http.ResponseWriter, r *http.Request
 	}
 	sysutils.WriteSuccessResponse(ctx, w, http.StatusOK,
 		authorizationConsentRecords(records, subject, group, time.Now().Unix()))
+}
+
+// revoke withdraws exactly one evidence-only receipt belonging to the authenticated user.
+func (h *authorizationConsentHandler) revoke(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set(serverconst.CacheControlHeaderName, serverconst.CacheControlNoStore)
+	ctx := r.Context()
+	subject := security.GetSubject(ctx)
+	group, id := r.PathValue("groupId"), r.PathValue("consentId")
+	if subject == "" || !security.IsSelfIssued(ctx) || security.IsDelegated(ctx) ||
+		security.IsManagementAPIKey(ctx) || security.IsRecordedCaller(ctx) || security.IsRuntimeContext(ctx) ||
+		!security.HasSufficientSystemPermission(
+			security.GetPermissions(ctx), security.GetSystemPermissions().UserUpdate) {
+		writeApprovalError(w, r, http.StatusForbidden, &tidcommon.ErrorUnauthorized)
+		return
+	}
+	if strings.TrimSpace(group) == "" || strings.TrimSpace(id) == "" {
+		writeApprovalError(w, r, http.StatusBadRequest, &ErrorInvalidRequestFormat)
+		return
+	}
+	user, svcErr := h.getUser(ctx, subject, false)
+	if svcErr != nil && svcErr.Type != tidcommon.ClientErrorType {
+		writeApprovalError(w, r, http.StatusInternalServerError, &tidcommon.InternalServerError)
+		return
+	}
+	if svcErr != nil || user == nil {
+		writeApprovalError(w, r, http.StatusForbidden, &tidcommon.ErrorUnauthorized)
+		return
+	}
+	records, svcErr := h.service.SearchConsents(ctx, ConsentFilter{
+		GroupID: group, UserID: subject, IncludeEvidenceOnly: true,
+	})
+	if svcErr != nil {
+		writeApprovalError(w, r, http.StatusInternalServerError, &tidcommon.InternalServerError)
+		return
+	}
+	record := findOwnedEvidence(records, subject, group, id)
+	if record == nil {
+		writeApprovalError(w, r, http.StatusNotFound, &ErrorConsentNotFound)
+		return
+	}
+	now := time.Now().Unix()
+	if record.ValidityTime <= now || record.Authorizations[0].Status == AuthorizationStatusRejected {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	_, svcErr = h.service.UpdateConsent(ctx, record.ID, &ConsentRequest{
+		GroupID: group, ValidityTime: now, Properties: record.Properties,
+		Purposes: record.Purposes,
+		Authorizations: []ConsentAuthorizationRequest{{
+			UserID: subject, Type: AuthorizationTypeAuthorization, Status: AuthorizationStatusRejected,
+		}},
+	})
+	if svcErr != nil {
+		writeApprovalError(w, r, http.StatusInternalServerError, &tidcommon.InternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func findOwnedEvidence(records []*Consent, subject, group, id string) *Consent {
+	var match *Consent
+	for _, record := range records {
+		if record == nil || record.ID != id || record.GroupID != group ||
+			!record.Properties.EvidenceOnly || record.Properties.OneTime ||
+			len(record.Authorizations) != 1 || record.Authorizations[0].UserID != subject {
+			continue
+		}
+		if match != nil {
+			return nil
+		}
+		match = record
+	}
+	return match
 }
 
 // writeApprovalError uses the native management error representation.
