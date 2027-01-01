@@ -16,10 +16,10 @@ import (
 // Qualification evidence is initially enabled only for the explicitly registered non-production
 // type/version, application and original request. No other type's reuse policy is changed.
 const (
-	qualificationTypeID    = "01a2cf04-394c-78f8-8168-ad5c0d3d7f23"
-	qualificationType      = "argocd-pln93-qualification-sync"
-	qualificationAppID     = "01a2c53c-8ecb-79b3-bb9b-44f646a2621e"
-	qualificationRequestID = "97191b0d-e818-4815-aaaf-836d4a9aeff7"
+	qualificationTypeID     = "01a2cf04-394c-78f8-8168-ad5c0d3d7f23"
+	qualificationType       = "argocd-pln93-qualification-sync"
+	qualificationAppID      = "01a2c53c-8ecb-79b3-bb9b-44f646a2621e"
+	qualificationRequestID  = "97191b0d-e818-4815-aaaf-836d4a9aeff7"
 )
 
 // qualificationEvidenceExpiry checks the exact registered type and its bounded approval window.
