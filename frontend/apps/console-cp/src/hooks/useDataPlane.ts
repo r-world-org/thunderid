@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useGetGateways} from '@thunderid/configure-gateways';
+import {resolveBrowserRuntimeUrl, useConfig} from '@thunderid/contexts';
 import {useMemo, useSyncExternalStore} from 'react';
 import {useLocation} from 'react-router';
 import {ROUTE_SEGMENTS} from '../configs/RouteConfig';
@@ -112,6 +113,7 @@ export interface DataPlane {
  */
 export default function useDataPlane(): DataPlane {
   const {pathname} = useLocation();
+  const {config} = useConfig();
   const {data: registered, isPending, isError, error, refetch} = useGetGateways();
   const chosenId = useSyncExternalStore(subscribeToChosenGateway, readChosenGateway);
   const gateway =
@@ -136,8 +138,9 @@ export default function useDataPlane(): DataPlane {
       status: 'ready',
       gatewayId: gateway.id,
       name: gateway.name,
-      serverUrl: gateway.baseUrl.replace(/\/+$/, ''),
+      // Keep the registered transport intact; only the browser's API origin uses the exact trusted alias.
+      serverUrl: resolveBrowserRuntimeUrl(gateway.baseUrl, config),
       isDefault: gateway.isDefault === true,
     };
-  }, [pathname, isPending, isError, error, refetch, registered, gateway]);
+  }, [pathname, isPending, isError, error, refetch, registered, gateway, config]);
 }
