@@ -765,6 +765,8 @@ func (as *authorizeService) startAuthorizationFlow(
 		oauthParams.Resources = []string{targetRS.Identifier}
 		resourceServerIdentifier = targetRS.Identifier
 	}
+	delegation.RecordBusinessReviewScopes(ctx, app.ID, app.ClientID,
+		delegation.ReviewScopeRequested, oauthParams.PermissionScopes)
 
 	effectiveAcrValues := requestvalidator.ResolveACRValues(oauthParams.AcrValues, app.AcrValues)
 	essentialAttributes, optionalAttributes := getRequiredAttributes(
@@ -1314,6 +1316,8 @@ func (as *authorizeService) mintAuthorizationCode(ctx context.Context, authID st
 				}
 				return errors.New("application delegation refused")
 			}
+			delegation.RecordBusinessReviewScopes(ctx, policy.ApplicationID, request.ClientID,
+				delegation.ReviewScopeAsserted, granted)
 		}
 
 		// Extract authorized permissions for permission scopes.
