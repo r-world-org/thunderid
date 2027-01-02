@@ -22,6 +22,7 @@ value:
         connect-src:
           - "'self'"
           - "https://thunderid.dev"
+          - "https://autumn-mode-71aa.cloudflareaccess.com"
         worker-src:
           - "'self'"
           - "blob:" # Monaco instantiated web workers.
