@@ -80,7 +80,7 @@ function I18nProvider({children}: I18nProviderProps): ReactElement {
         url,
         method: 'GET',
         attachToken: false,
-        credentials: 'omit',
+        credentials: 'include',
       });
 
       return response.data;
