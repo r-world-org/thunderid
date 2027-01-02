@@ -5,14 +5,19 @@ package mgt
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
+	"gopkg.in/yaml.v3"
 
 	"github.com/thunder-id/thunderid/internal/system/config"
+	"github.com/thunder-id/thunderid/internal/system/cors"
+	"github.com/thunder-id/thunderid/internal/system/cors/corstest"
 )
 
 type InitTestSuite struct {
@@ -144,4 +149,45 @@ func (suite *InitTestSuite) TestRegisterRoutes() {
 	checkRoute("POST", "/i18n/languages/en/translations/ns/ns1/keys/k1")
 	checkRoute("DELETE", "/i18n/languages/en/translations/ns/ns1/keys/k1")
 	checkRoute("OPTIONS", "/i18n/languages/en/translations/ns/ns1/keys/k1")
+}
+
+
+func (suite *InitTestSuite) TestReadRoutesAllowCredentialedCrossOriginRequests() {
+	const origin = "https://console.example"
+
+	var allowedOrigins cors.OriginEntries
+	suite.NoError(yaml.Unmarshal([]byte("- "+origin), &allowedOrigins))
+	corstest.InstallMatcherEntries(suite.T(), allowedOrigins)
+
+	mux := http.NewServeMux()
+	store := newI18nStoreInterfaceMock(suite.T())
+	store.EXPECT().GetDistinctLanguages(mock.Anything).Return([]string{"en-US"}, nil).Once()
+	store.EXPECT().GetTranslationsByNamespace(mock.Anything, "common").
+		Return(map[string]map[string]Translation{}, nil).Once()
+	store.EXPECT().GetTranslationsByKey(mock.Anything, "hello", "common").
+		Return(map[string]Translation{}, nil).Once()
+
+	registerRoutes(mux, newI18nHandler(newI18nService(store, nil)))
+
+	tests := []struct {
+		name string
+		path string
+	}{
+		{name: "language list", path: "/i18n/languages"},
+		{name: "bulk translation resolve", path: "/i18n/languages/en/translations/resolve?namespace=common"},
+		{name: "single translation resolve", path: "/i18n/languages/en/translations/ns/common/keys/hello/resolve"},
+	}
+
+	for _, test := range tests {
+		suite.Run(test.name, func() {
+			req := httptest.NewRequest(http.MethodGet, test.path, nil)
+			req.Header.Set("Origin", origin)
+			recorder := httptest.NewRecorder()
+
+			mux.ServeHTTP(recorder, req)
+
+			suite.Equal(origin, recorder.Header().Get("Access-Control-Allow-Origin"))
+			suite.Equal("true", recorder.Header().Get("Access-Control-Allow-Credentials"))
+		})
+	}
 }

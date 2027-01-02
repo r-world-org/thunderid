@@ -55,7 +55,7 @@ func registerRoutes(mux *http.ServeMux, handler *i18nHandler) {
 	opts1 := middleware.CORSOptions{
 		AllowedMethods:   []string{"GET"},
 		AllowedHeaders:   []string{"Content-Type"},
-		AllowCredentials: false,
+		AllowCredentials: true,
 		MaxAge:           600,
 	}
 
@@ -70,7 +70,7 @@ func registerRoutes(mux *http.ServeMux, handler *i18nHandler) {
 	bulkResolveOpts := middleware.CORSOptions{
 		AllowedMethods:   []string{"GET"},
 		AllowedHeaders:   middleware.DefaultAllowedHeaders,
-		AllowCredentials: false,
+		AllowCredentials: true,
 		MaxAge:           600,
 	}
 
@@ -104,7 +104,7 @@ func registerRoutes(mux *http.ServeMux, handler *i18nHandler) {
 	singleResolveOpts := middleware.CORSOptions{
 		AllowedMethods:   []string{"GET"},
 		AllowedHeaders:   middleware.DefaultAllowedHeaders,
-		AllowCredentials: false,
+		AllowCredentials: true,
 		MaxAge:           600,
 	}
 
