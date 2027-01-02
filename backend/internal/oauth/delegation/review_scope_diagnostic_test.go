@@ -37,7 +37,10 @@ func TestBusinessReviewScopePresence(t *testing.T) {
 		{appID, clientID, ReviewScopeStage("unexpected")},
 		{"", "", ReviewScopeRequested},
 	} {
-		ok, read, sync := businessReviewScopePresence(tc.app, tc.client, tc.stage, []string{"argocd-review-read", "argocd-review-sync"})
+		ok, read, sync := businessReviewScopePresence(
+			tc.app, tc.client, tc.stage,
+			[]string{"argocd-review-read", "argocd-review-sync"},
+		)
 		if ok || read || sync {
 			t.Fatal("non-target request generated diagnostic")
 		}
