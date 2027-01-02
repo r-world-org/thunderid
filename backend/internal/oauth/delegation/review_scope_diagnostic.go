@@ -16,8 +16,10 @@ type ReviewScopeStage string
 const (
 	// ReviewScopeRequested indicates the scopes present in the OAuth request.
 	ReviewScopeRequested ReviewScopeStage = "requested"
-	ReviewScopeAsserted  ReviewScopeStage = "asserted"
-	ReviewScopeIssued    ReviewScopeStage = "issued"
+	// ReviewScopeAsserted indicates the scopes asserted for the OAuth grant.
+	ReviewScopeAsserted ReviewScopeStage = "asserted"
+	// ReviewScopeIssued indicates the scopes issued in the OAuth token.
+	ReviewScopeIssued ReviewScopeStage = "issued"
 )
 
 func businessReviewScopePresence(appID, clientID string, stage ReviewScopeStage, scopes []string) (bool, bool, bool) {
