@@ -362,7 +362,7 @@ describe('I18nProvider', () => {
         url: 'https://api.example.com/i18n/languages/en-US/translations/resolve',
         method: 'GET',
         attachToken: false,
-        credentials: 'omit',
+        credentials: 'include',
       });
       expect(result).toEqual(expectedResponse);
     });

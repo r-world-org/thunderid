@@ -80,7 +80,8 @@ function I18nProvider({children}: I18nProviderProps): ReactElement {
         url,
         method: 'GET',
         attachToken: false,
-        credentials: 'omit',
+        // The Management API is protected by Cloudflare Access on a different origin.
+        credentials: 'include',
       });
 
       return response.data;
