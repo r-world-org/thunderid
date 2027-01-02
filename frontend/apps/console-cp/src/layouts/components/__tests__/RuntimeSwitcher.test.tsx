@@ -35,6 +35,7 @@ let mockCan: (resource: string, action?: string) => boolean;
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
   useCapabilitiesContext: () => ({can: mockCan, isLoading: false}),
+  useConfig: () => ({config: {}}),
 }));
 
 let mockCollapsed = false;
