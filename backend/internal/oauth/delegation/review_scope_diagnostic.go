@@ -16,7 +16,7 @@ type ReviewScopeStage string
 const (
 	// ReviewScopeRequested indicates the scopes present in the OAuth request.
 	ReviewScopeRequested ReviewScopeStage = "requested"
-	// ReviewScopeAsserted indicates the scopes asserted for the OAuth grant.
+	// ReviewScopeAsserted indicates the scopes accepted by OAuth authorization checks.
 	ReviewScopeAsserted ReviewScopeStage = "asserted"
 	// ReviewScopeIssued indicates the scopes issued in the OAuth token.
 	ReviewScopeIssued ReviewScopeStage = "issued"
