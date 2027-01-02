@@ -151,7 +151,6 @@ func (suite *InitTestSuite) TestRegisterRoutes() {
 	checkRoute("OPTIONS", "/i18n/languages/en/translations/ns/ns1/keys/k1")
 }
 
-
 func (suite *InitTestSuite) TestReadRoutesAllowCredentialedCrossOriginRequests() {
 	const origin = "https://console.example"
 
