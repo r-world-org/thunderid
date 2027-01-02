@@ -285,6 +285,10 @@ func (ts *tokenService) processTokenRequest(
 	logger.Debug(ctx, "Token generated successfully",
 		log.String("clientID", clientID), log.String("grant_type", grantTypeStr))
 
+	if grantType == providers.GrantTypeAuthorizationCode {
+		delegation.RecordBusinessReviewScopes(ctx, oauthApp.ID, clientID,
+			delegation.ReviewScopeIssued, tokenRespDTO.AccessToken.Scopes)
+	}
 	ts.publishTokenIssuedEvent(ctx, oauthApp, tokenRespDTO, clientID, grantTypeStr, scopes, startTime)
 
 	return tokenResponse, &tokenRespDTO.AccessToken, nil
