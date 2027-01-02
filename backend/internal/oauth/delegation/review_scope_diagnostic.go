@@ -14,6 +14,7 @@ import (
 type ReviewScopeStage string
 
 const (
+	// ReviewScopeRequested indicates the scopes present in the OAuth request.
 	ReviewScopeRequested ReviewScopeStage = "requested"
 	ReviewScopeAsserted  ReviewScopeStage = "asserted"
 	ReviewScopeIssued    ReviewScopeStage = "issued"
